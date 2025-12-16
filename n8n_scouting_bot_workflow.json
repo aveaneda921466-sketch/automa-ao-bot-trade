@@ -1,0 +1,453 @@
+{
+  "name": "Product Scouting Bot (Main)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "triggerAt": {
+            "hour": 2
+          }
+        }
+      },
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        620,
+        340
+      ],
+      "id": "7f87a8b3-3a1f-4318-8f81-54c37af72e9a"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "aliexpress_categories",
+        "select": "category_id",
+        "filters": {
+          "filters": [
+            {
+              "field": "is_leaf",
+              "operator": "eq",
+              "value": true
+            }
+          ]
+        },
+        "orderBy": {
+          "fields": [
+            {
+              "field": "last_scouted_at",
+              "direction": "ASC",
+              "nulls": "first"
+            }
+          ]
+        },
+        "limit": 20
+      },
+      "name": "1. Get Categories to Scout",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        340
+      ],
+      "id": "97e64177-de74-4b53-90d1-0f81d1847e09",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      },
+      "notes": "Selects a batch of leaf categories, prioritizing the ones that were scouted the longest time ago (or never)."
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": "public",
+        "table": "aliexpress_categories",
+        "filters": {
+          "filters": [
+            {
+              "field": "category_id",
+              "operator": "eq",
+              "value": "={{ $json.category_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "fields": [
+            {
+              "column": "last_scouted_at",
+              "expression": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "name": "2. Mark Category as Scouted",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1060,
+        340
+      ],
+      "id": "f5e9215c-3c35-430b-93ca-a01054238e55",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      },
+      "notes": "Immediately updates the timestamp to prevent re-processing in case of a workflow failure."
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "search",
+        "categoryId": "={{ $json.category_id }}",
+        "sort": "ALL_ORDERS_DES",
+        "shipToCountry": "BR",
+        "limit": 50
+      },
+      "name": "3. Search Best-Sellers",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        340
+      ],
+      "id": "e6a2588e-73c8-4cd7-9154-8e12089f0dae",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      },
+      "notes": "Finds the top 50 best-selling products in the given category that ship to Brazil."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $exists($json.products) }}"
+            }
+          ]
+        }
+      },
+      "name": "If Products Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        340
+      ],
+      "id": "e98e2949-c5c8-472e-839f-bd9d7637841c"
+    },
+    {
+      "parameters": {
+        "operation": "fromArray",
+        "value": "={{ $json.products }}"
+      },
+      "name": "Split Products",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        340
+      ],
+      "id": "2d3e430f-48d6-4448-9333-d85c57b3f9b2"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "produtos_descobertos",
+        "select": "aliexpress_product_id",
+        "filters": {
+          "filters": [
+            {
+              "field": "aliexpress_product_id",
+              "operator": "eq",
+              "value": "={{ $json.value.product_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "name": "4. Check if Already Discovered",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        340
+      ],
+      "id": "e440263f-67ed-4161-9c17-1582260ff024",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $items().length }}",
+              "operation": "equal",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "name": "If Not Discovered",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        340
+      ],
+      "id": "90e386da-448f-4940-b6f4-a0349b1a50a1"
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "get",
+        "productId": "={{ $('Split Products').item.json.value.product_id }}"
+      },
+      "name": "5. Get Product Details",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        2380,
+        340
+      ],
+      "id": "2700e5df-c9c0-4828-8d28-36b13e0204aa",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.store_info.store_seller_rating }}",
+              "operation": "gte",
+              "value2": 4.5
+            },
+            {
+              "value1": "={{ $json.total_available_stock }}",
+              "operation": "gt",
+              "value2": 50
+            },
+            {
+              "value1": "={{ $json.logistics_info.delivery_time }}",
+              "operation": "lte",
+              "value2": 35
+            }
+          ],
+          "string": [
+            {
+              "value1": "={{ $json.logistics_info.shipping_type }}",
+              "operation": "contains",
+              "value2": "AliExpress"
+            }
+          ]
+        },
+        "options": {
+          "caseSensitive": false
+        }
+      },
+      "name": "6. Quality & Logistics Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        340
+      ],
+      "id": "a9a3b610-d867-4e6f-ac2c-747180461f9d",
+      "notes": "Checks several conditions:\n- Store rating >= 4.5\n- Stock > 50\n- Delivery time <= 35 days\n- Shipping contains 'AliExpress' (for Standard Shipping etc.)"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "produtos_descobertos",
+        "columns": {
+          "fields": [
+            {
+              "column": "aliexpress_product_id",
+              "expression": "={{ $('5. Get Product Details').item.json.product_id }}"
+            },
+            {
+              "column": "product_title",
+              "expression": "={{ $('5. Get Product Details').item.json.product_title }}"
+            },
+            {
+              "column": "aliexpress_category_id",
+              "expression": "={{ $('5. Get Product Details').item.json.category_id }}"
+            }
+          ]
+        }
+      },
+      "name": "7. Mark as Discovered in DB",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        2820,
+        340
+      ],
+      "id": "b3e2448a-6b58-48b4-9351-41703ccb646c",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "PASTE_YOUR_IMPORTER_BOT_WEBHOOK_URL_HERE",
+        "options": {}
+      },
+      "name": "8. Dispatch to Importer Bot",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        340
+      ],
+      "id": "f5b61f89-c454-4734-92e1-4c1265886475",
+      "notes": "Sends the full product data to the child workflow responsible for creating the product in Nuvemshop."
+    }
+  ],
+  "connections": {
+    "Daily Trigger": {
+      "main": [
+        [
+          {
+            "node": "1. Get Categories to Scout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Get Categories to Scout": {
+      "main": [
+        [
+          {
+            "node": "2. Mark Category as Scouted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Mark Category as Scouted": {
+      "main": [
+        [
+          {
+            "node": "3. Search Best-Sellers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Search Best-Sellers": {
+      "main": [
+        [
+          {
+            "node": "If Products Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Products Found": {
+      "main": [
+        [
+          {
+            "node": "Split Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Products": {
+      "main": [
+        [
+          {
+            "node": "4. Check if Already Discovered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Check if Already Discovered": {
+      "main": [
+        [
+          {
+            "node": "If Not Discovered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Not Discovered": {
+      "main": [
+        [
+          {
+            "node": "5. Get Product Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Get Product Details": {
+      "main": [
+        [
+          {
+            "node": "6. Quality & Logistics Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Quality & Logistics Check": {
+      "main": [
+        [
+          {
+            "node": "7. Mark as Discovered in DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Mark as Discovered in DB": {
+      "main": [
+        [
+          {
+            "node": "8. Dispatch to Importer Bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

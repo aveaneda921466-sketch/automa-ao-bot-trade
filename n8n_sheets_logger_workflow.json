@@ -1,0 +1,114 @@
+{
+  "name": "Product Discovery Logger (Google Sheets)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook-log-product",
+        "options": {}
+      },
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        820,
+        340
+      ],
+      "id": "7c1d763f-671e-436f-8012-1d573f05d536",
+      "notes": "Receives approved product data from the main Scouting Bot. Copy this webhook URL and paste it into the 'Dispatch' node of the scouting workflow."
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "aliexpress_categories",
+        "select": "category_name",
+        "filters": {
+          "filters": [
+            {
+              "field": "category_id",
+              "operator": "eq",
+              "value": "={{ $json.body.category_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "name": "Get Category Name",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        340
+      ],
+      "id": "e0b57e7f-7128-4448-9333-e18e3c45a76e",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      },
+      "notes": "Fetches the human-readable category name from the database to use as the sheet name."
+    },
+    {
+      "parameters": {
+        "documentId": "YOUR_GOOGLE_SHEET_ID",
+        "sheetName": "={{ $json.category_name || 'Outros' }}",
+        "operation": "append",
+        "columns": {
+          "mappingMode": "byHeader",
+          "value": {
+            "Data Descoberta": "={{ $now.toFormat('dd/MM/yyyy HH:mm') }}",
+            "Produto": "={{ $('Webhook Trigger').item.json.body.product_title }}",
+            "Link": "={{ 'https://www.aliexpress.com/item/' + $('Webhook Trigger').item.json.body.product_id + '.html' }}",
+            "Preco": "={{ $('Webhook Trigger').item.json.body.evaluation_price }}",
+            "Loja": "={{ $('Webhook Trigger').item.json.body.store_info.store_name }}",
+            "Nota Loja": "={{ $('Webhook Trigger').item.json.body.store_info.store_seller_rating }}",
+            "Link Loja": "={{ $('Webhook Trigger').item.json.body.store_info.store_url }}"
+          }
+        },
+        "options": {
+          "createSheet": true
+        }
+      },
+      "name": "Append to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.1,
+      "position": [
+        1260,
+        340
+      ],
+      "id": "b2f671c6-11f1-4384-8176-1b37b600f7b9",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_CREDENTIAL_ID",
+          "name": "Google Sheets Credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Category Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Category Name": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

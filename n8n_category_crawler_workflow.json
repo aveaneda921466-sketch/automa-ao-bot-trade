@@ -1,0 +1,374 @@
+{
+  "name": "AliExpress Category Crawler",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "unit": "weeks"
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        820,
+        300
+      ],
+      "id": "8b58a3f6-81a8-472a-a9f8-b32de8b704c7"
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "level",
+              "value": 0
+            }
+          ],
+          "string": [
+            {
+              "name": "parentIds",
+              "value": "0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Initialize",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        300
+      ],
+      "id": "e4450371-d6a1-422c-9a4f-56149479b188"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.parentIds }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "name": "More Categories to Fetch?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        300
+      ],
+      "id": "d0411a58-8120-40e9-b54c-1d4ac0035071"
+    },
+    {
+      "parameters": {
+        "operation": "fromArray",
+        "value": "={{ $json.parentIds.split(',') }}"
+      },
+      "name": "Split IDs into Items",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        300
+      ],
+      "id": "06b00913-c288-466d-ad16-728b17b203c9",
+      "notes": "Takes the comma-separated string of Parent IDs and turns it into individual items for the loop."
+    },
+    {
+      "parameters": {
+        "resource": "category",
+        "operation": "get",
+        "categoryId": "={{ $json.value }}",
+        "language": "pt_BR"
+      },
+      "name": "Get AliExpress Sub-Categories",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        1720,
+        300
+      ],
+      "id": "92f706ec-19d9-4b13-a417-640f0c0cd9de",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      },
+      "notes": "Fetches child categories for the given Parent ID."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $exists( $json.categories ) }}"
+            }
+          ]
+        }
+      },
+      "name": "If Categories Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1940,
+        300
+      ],
+      "id": "78aa917a-85d7-4da1-a20c-03d32098d5c3"
+    },
+    {
+      "parameters": {
+        "operation": "fromArray",
+        "value": "={{ $json.categories }}"
+      },
+      "name": "Split Sub-Categories",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        300
+      ],
+      "id": "31b08800-4b68-4663-9562-b9e761ed8a90",
+      "notes": "Splits the array of found sub-categories into individual items for processing."
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "category_name",
+              "value": "={{ $json.value.category_name }}"
+            }
+          ],
+          "number": [
+            {
+              "name": "category_id",
+              "value": "={{ $json.value.category_id }}"
+            },
+            {
+              "name": "parent_category_id",
+              "value": "={{ $evaluateExpression(`$json.value.parent_category_id === 0 ? null : $json.value.parent_category_id`, { json: { value: $json.value } } ) }}"
+            },
+            {
+              "name": "level",
+              "value": "={{ $('Initialize').item.json.level }}"
+            }
+          ],
+          "boolean": [
+            {
+              "name": "is_leaf",
+              "value": "={{ $json.value.is_leaf }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Format for DB",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2380,
+        300
+      ],
+      "id": "50e932fe-8f43-4f9e-a89e-4e3acbe47391"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "aliexpress_categories",
+        "onConflict": "category_id",
+        "columns": "={{ Object.keys($json) }}"
+      },
+      "name": "Supabase Upsert",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        2600,
+        300
+      ],
+      "id": "4268e309-847e-468e-ad72-921d120a273b",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "aggregate",
+        "options": {}
+      },
+      "name": "Aggregate Categories",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1940,
+        500
+      ],
+      "id": "679f29de-3687-4632-9df7-d7e7c91350a4",
+      "notes": "This node collects all the processed items from the loop into a single run."
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "level",
+              "value": "={{ $('Initialize').item.json.level + 1 }}"
+            }
+          ],
+          "string": [
+            {
+              "name": "parentIds",
+              "value": "={{ $items().filter(item => !item.json.is_leaf).map(item => item.json.category_id).join(',') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Prepare Next Level",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1260,
+        500
+      ],
+      "id": "1894d075-8468-45e0-a7d1-e5b1286c4767",
+      "notes": "Collects all the category IDs that are not leaf nodes and prepares them as a comma-separated string for the next iteration of the loop."
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Initialize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize": {
+      "main": [
+        [
+          {
+            "node": "More Categories to Fetch?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More Categories to Fetch?": {
+      "main": [
+        [
+          {
+            "node": "Split IDs into Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split IDs into Items": {
+      "main": [
+        [
+          {
+            "node": "Get AliExpress Sub-Categories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get AliExpress Sub-Categories": {
+      "main": [
+        [
+          {
+            "node": "If Categories Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Categories Found": {
+      "main": [
+        [
+          {
+            "node": "Split Sub-Categories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Sub-Categories": {
+      "main": [
+        [
+          {
+            "node": "Format for DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format for DB": {
+      "main": [
+        [
+          {
+            "node": "Supabase Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Upsert": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Categories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Categories": {
+      "main": [
+        [
+          {
+            "node": "Prepare Next Level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Next Level": {
+      "main": [
+        [
+          {
+            "node": "More Categories to Fetch?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

@@ -1,0 +1,155 @@
+{
+  "name": "Supplier Health Check",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "unit": "weeks"
+            }
+          ]
+        }
+      },
+      "name": "Weekly Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        620,
+        340
+      ],
+      "id": "a1b2c3d4-e5f6-g7h8-i9j0-k1l2m3n4o5p6"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_map",
+        "select": "aliexpress_product_id",
+        "options": {
+          "distinctOn": "aliexpress_product_id"
+        }
+      },
+      "name": "1. Get Unique Imported Products",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        340
+      ],
+      "id": "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "get",
+        "productId": "={{ $json.aliexpress_product_id }}"
+      },
+      "name": "2. Get Latest Product/Supplier Info",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        340
+      ],
+      "id": "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.store_info.store_seller_rating }}",
+              "operation": "lt",
+              "value2": 4.4
+            }
+          ]
+        }
+      },
+      "name": "If Rating is Low",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        340
+      ],
+      "id": "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6",
+      "notes": "Verifica se a classificação do vendedor caiu abaixo do limiar de 4.4."
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: `Alerta de Fornecedor: A classificação da loja para o produto '${$json.product_title}' caiu para ${$json.store_info.store_seller_rating}. Recomenda-se revisão.`, executionUrl: $execution.url } }}",
+        "options": {}
+      },
+      "name": "Send Supplier Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1500,
+        340
+      ],
+      "id": "e1f2g3h4-i5j6-k7l8-m9n0-o1p2q3r4s5t6",
+      "notes": "Envia um alerta formatado para a Central de Notificações."
+    }
+  ],
+  "connections": {
+    "Weekly Trigger": {
+      "main": [
+        [
+          {
+            "node": "1. Get Unique Imported Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Get Unique Imported Products": {
+      "main": [
+        [
+          {
+            "node": "2. Get Latest Product/Supplier Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Get Latest Product/Supplier Info": {
+      "main": [
+        [
+          {
+            "node": "If Rating is Low",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Rating is Low": {
+      "main": [
+        [
+          {
+            "node": "Send Supplier Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

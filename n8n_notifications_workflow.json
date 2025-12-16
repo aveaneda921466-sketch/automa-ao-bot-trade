@@ -1,0 +1,92 @@
+{
+  "name": "Central de Notificações",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook-notifications",
+        "options": {}
+      },
+      "name": "Receive Alert",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        820,
+        340
+      ],
+      "id": "a1b2c3d4-e5f6-g7h8-i9j0-k1l2m3n4o5p6",
+      "notes": "Este é o ponto de entrada central para todos os alertas de erro dos outros workflows."
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "message",
+              "value": "={{ `🚨 Alerta de Erro no N8N 🚨\\n\\n*Workflow:* ${$json.body.workflowName}\\n*Erro:* ${$json.body.errorMessage}\\n\\n*Link para a Execução:*\\n${$json.body.executionUrl}` }}"
+            }
+          ]
+        },
+        "options": {
+          "caseSensitive": false,
+          "stringModifier": "markdown"
+        }
+      },
+      "name": "Format Telegram Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        340
+      ],
+      "id": "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "name": "Send Alert to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        340
+      ],
+      "id": "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive Alert": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Send Alert to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

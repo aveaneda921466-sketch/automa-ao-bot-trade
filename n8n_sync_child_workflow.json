@@ -1,0 +1,247 @@
+{
+  "name": "Nuvemshop Sync Worker (Child) - Final Hardening",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.exchangerate-api.com/v4/latest/USD",
+        "authentication": "none",
+        "options": {}
+      },
+      "name": "Get USD to BRL Rate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.config.nuvemshop.baseUrl}}/{{$json.config.nuvemshop.storeId}}/products/{{$json.productId}}",
+        "authentication": "predefinedCredential",
+        "predefinedCredentialType": "nuvemshopApi",
+        "options": {
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "User-Agent",
+                "value": "={{$json.config.nuvemshop.userAgent}}"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Get Nuvemshop Product",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        650,
+        300
+      ],
+      "retryOnFail": true,
+      "retryCount": 3,
+      "retryDelay": 60000
+    },
+    {
+      "parameters": {
+        "fieldName": "body.variants",
+        "options": {},
+        "batchSize": 1
+      },
+      "name": "Loop Over Variants",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 1,
+      "position": [
+        850,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.config.supabase.baseUrl}}/rest/v1/products_mapping?select=aliexpress_variant_id&nuvemshop_variant_id=eq.{{$json.id}}",
+        "authentication": "predefinedCredential",
+        "predefinedCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "name": "Get AliExpress Variant ID from Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        1050,
+        300
+      ],
+      "retryOnFail": true,
+      "retryCount": 3,
+      "retryDelay": 60000
+    },
+    {
+      "parameters": {
+        "url": "https://api.aliexpress.com/dropshipping/product/get?product_id={{$node[\"Get AliExpress Variant ID from Supabase\"].json[0].aliexpress_variant_id}}",
+        "authentication": "predefinedCredential",
+        "predefinedCredentialType": "aliExpressApi",
+        "options": {
+          "continueOnFail": true
+        }
+      },
+      "name": "Get AliExpress Product",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        300
+      ],
+      "retryOnFail": true,
+      "retryCount": 3,
+      "retryDelay": 60000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$node[\"Get AliExpress Product\"].response.statusCode}}",
+              "operation": "equal",
+              "value2": 404
+            }
+          ]
+        }
+      },
+      "name": "If Product Not Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.config.nuvemshop.baseUrl}}/{{$json.config.nuvemshop.storeId}}/products/{{$json.productId}}",
+        "method": "PUT",
+        "authentication": "predefinedCredential",
+        "predefinedCredentialType": "nuvemshopApi",
+        "options": {
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "User-Agent",
+                "value": "={{$json.config.nuvemshop.userAgent}}"
+              }
+            ]
+          }
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "published",
+              "value": false
+            }
+          ]
+        }
+      },
+      "name": "Hide Product",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        200
+      ],
+      "retryOnFail": true,
+      "retryCount": 3,
+      "retryDelay": 60000
+    },
+    {
+      "parameters": {
+        "jsCode": "const aliProduct = $node['Get AliExpress Product'].json;\nconst exchangeRate = $node['Get USD to BRL Rate'].json.rates.BRL;\n\n// Dynamic Markup Logic\nlet markup;\nconst costInUsd = aliProduct.price;\nif (costInUsd < 10) {\n  markup = 3;\n} else if (costInUsd > 50) {\n  markup = 1.8;\n} else {\n  markup = 2.5; // Default\n}\n\nconst salePriceBrl = (costInUsd * exchangeRate * markup).toFixed(2);\n\n// Safety Stock (Buffer) Logic\nlet finalStock = aliProduct.stock;\nif (finalStock < 5) {\n  finalStock = 0;\n}\n\nreturn {\n  salePrice: parseFloat(salePriceBrl),\n  stock: finalStock\n};"
+      },
+      "name": "Apply Business Logic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "combinator": "or",
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{Math.abs($node[\"Apply Business Logic\"].json.salePrice - $json.price) / $json.price > 0.02}}",
+              "value2": "={{$node[\"Apply Business Logic\"].json.stock !== $json.stock}}"
+            }
+          ]
+        }
+      },
+      "name": "If Price or Stock Changed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1850,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.config.nuvemshop.baseUrl}}/{{$json.config.nuvemshop.storeId}}/products/{{$json.productId}}/variants/{{$json.id}}",
+        "method": "PUT",
+        "authentication": "predefinedCredential",
+        "predefinedCredentialType": "nuvemshopApi",
+        "options": {
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "User-Agent",
+                "value": "={{$json.config.nuvemshop.userAgent}}"
+              }
+            ]
+          }
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "price",
+              "value": "={{$node[\"Apply Business Logic\"].json.salePrice}}"
+            },
+            {
+              "name": "stock",
+              "value": "={{$node[\"Apply Business Logic\"].json.stock}}"
+            }
+          ]
+        }
+      },
+      "name": "Update Nuvemshop Variant",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [
+        2050,
+        400
+      ],
+      "retryOnFail": true,
+      "retryCount": 3,
+      "retryDelay": 60000
+    }
+  ],
+  "connections": {
+    "Start": { "main": [ [ { "node": "Get USD to BRL Rate", "type": "main" } ] ] },
+    "Get USD to BRL Rate": { "main": [ [ { "node": "Get Nuvemshop Product", "type": "main" } ] ] },
+    "Get Nuvemshop Product": { "main": [ [ { "node": "Loop Over Variants", "type": "main" } ] ] },
+    "Loop Over Variants": { "main": [ [ { "node": "Get AliExpress Variant ID from Supabase", "type": "main" } ] ] },
+    "Get AliExpress Variant ID from Supabase": { "main": [ [ { "node": "Get AliExpress Product", "type": "main" } ] ] },
+    "Get AliExpress Product": { "main": [ [ { "node": "If Product Not Found", "type": "main" } ] ] },
+    "If Product Not Found": { "main": [ [ { "node": "Hide Product", "type": "main" } ], [ { "node": "Apply Business Logic", "type": "main" } ] ] },
+    "Apply Business Logic": { "main": [ [ { "node": "If Price or Stock Changed", "type": "main" } ] ] },
+    "If Price or Stock Changed": { "main": [ [ { "node": "Update Nuvemshop Variant", "type": "main" } ] ] }
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "name": "Product Importer Bot (Live Exchange Rate & Smart Pricing)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook-product-importer",
+        "options": {}
+      },
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        620,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-j1k2l3m4n5o6",
+      "notes": "Receives approved product data from the Scouting Bot. Paste this webhook URL into the Scout Bot's 'Dispatch' node."
+    },
+    {
+      "parameters": {
+        "url": "https://open.er-api.com/v6/latest/USD",
+        "options": {}
+      },
+      "name": "Get Live Exchange Rate (USD to BRL)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        840,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-p1q2r3s4t5u6",
+      "notes": "Fetches the latest USD to BRL conversion rate from a free API."
+    },
+    {
+      "parameters": {
+        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\n\n// --- CONFIGURATION ---\nconst PROFIT_MARGIN_MULTIPLIER = 2.5; \nconst SAFETY_STOCK_BUFFER = 5;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPrice = parseFloat(sku.price);\n  const calculatedPrice = costPrice * CURRENCY_CONVERSION_RATE_USD_BRL * PROFIT_MARGIN_MULTIPLIER;\n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title,\n  description: product.product_desc || 'Descrição não disponível.',\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
+      },
+      "name": "1. Transform Data & Apply Pricing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        340
+      ],
+      "id": "a1b2c3d4-e5f6-g7h8-i9j0-k1l2m3n4o5p6"
+    },
+    {
+      "parameters": {
+        "url": "={{ $credentials.nuvemshopApi.url }}/v1/{{ $credentials.nuvemshopApi.storeId }}/products",
+        "method": "POST",
+        "authentication": "apiKey",
+        "headerAuth": {
+          "name": "Authentication",
+          "value": "bearer {{ $credentials.nuvemshopApi.accessToken }}"
+        },
+        "name": "User-Agent",
+        "value": "={{ $credentials.nuvemshopApi.userAgent }}",
+        "jsonBody": "={{ $json.nuvemshopPayload }}",
+        "options": {
+          "rateLimit": {
+            "rate": 2,
+            "unit": "seconds"
+          }
+        }
+      },
+      "name": "2. Create Product in Nuvemshop",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1280,
+        340
+      ],
+      "id": "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6",
+      "credentials": {
+        "nuvemshopApi": {
+          "id": "YOUR_NUVEMSHOP_CREDENTIAL_ID",
+          "name": "Nuvemshop API Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "fromArray",
+        "value": "={{ $json.variants }}"
+      },
+      "name": "3. Split Created Variants",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        340
+      ],
+      "id": "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6"
+    },
+    {
+      "parameters": {
+        "javascriptCode": "const nuvemVariant = $json.value;\nconst originalPayload = $('1. Transform Data & Apply Pricing').item.json.nuvemshopPayload;\n\n// Find the original AliExpress variant that corresponds to this created Nuvemshop variant.\nconst originalVariant = originalPayload.variants.find(v => v.sku === nuvemVariant.sku);\n\nif (!originalVariant) {\n  console.error(`Could not find original variant for SKU: ${nuvemVariant.sku}`);\n  return null;\n}\n\n// Prepare the data for the Supabase insert.\nconst mappingData = {\n  nuvemshop_product_id: nuvemVariant.product_id,\n  nuvemshop_variant_id: nuvemVariant.id,\n  aliexpress_product_id: $('1. Transform Data & Apply Pricing').item.json.aliexpress_product_id,\n  aliexpress_variant_id: originalVariant.aliexpress_variant_id\n};\n\nreturn mappingData;"
+      },
+      "name": "4. Prepare DB Mapping",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        340
+      ],
+      "id": "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_map",
+        "columns": "={{ Object.keys($json) }}"
+      },
+      "name": "5. Save Mapping to DB",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        340
+      ],
+      "id": "e1f2g3h4-i5j6-k7l8-m9n0-o1p2q3r4s5t6",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        620,
+        580
+      ],
+      "id": "h1i2j3k4-l5m6-n7o8-p9q0-r1s2t3u4v5w6"
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: $json.error.message, executionUrl: $execution.url } }}",
+        "options": {}
+      },
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        840,
+        580
+      ],
+      "id": "i1j2k3l4-m5n6-o7p8-q9r0-s1t2u3v4w5x6"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Live Exchange Rate (USD to BRL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Live Exchange Rate (USD to BRL)": {
+      "main": [
+        [
+          {
+            "node": "1. Transform Data & Apply Pricing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Transform Data & Apply Pricing": {
+      "main": [
+        [
+          {
+            "node": "2. Create Product in Nuvemshop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Create Product in Nuvemshop": {
+      "main": [
+        [
+          {
+            "node": "3. Split Created Variants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Split Created Variants": {
+      "main": [
+        [
+          {
+            "node": "4. Prepare DB Mapping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Prepare DB Mapping": {
+      "main": [
+        [
+          {
+            "node": "5. Save Mapping to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

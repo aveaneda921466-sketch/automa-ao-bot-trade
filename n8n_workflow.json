@@ -1,0 +1,398 @@
+{
+  "name": "Nuvemshop Order Fulfillment (Multi-Supplier)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook-nuvemshop-order",
+        "options": {}
+      },
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        620,
+        560
+      ],
+      "id": "18f5e714-d891-4c2f-9818-a61113575916",
+      "webhookId": "0915d315-1824-4f36-9b0d-b15259e8f1bb"
+    },
+    {
+      "parameters": {
+        "operation": "fromArray",
+        "value": "={{ $json.body.products }}"
+      },
+      "name": "1. Split Line Items",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        340
+      ],
+      "id": "71bd9755-e4d6-4e55-9a84-e910bdc1704e"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.body.payment_status }}",
+              "operation": "equal",
+              "value2": "paid"
+            }
+          ]
+        }
+      },
+      "name": "Check if Paid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        840,
+        560
+      ],
+      "id": "528574ac-4f6c-4f7f-859a-1158145781a8"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_map",
+        "select": "aliexpress_product_id, aliexpress_variant_id",
+        "filters": {
+          "filters": [
+            {
+              "field": "nuvemshop_variant_id",
+              "operator": "eq",
+              "value": "={{ $json.variant_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "name": "2. Get AliExpress Product/Variant ID",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        340
+      ],
+      "id": "893d5673-f9a6-4076-96a8-a3f7035ab229",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "get",
+        "productId": "={{ $json.aliexpress_product_id }}"
+      },
+      "name": "3. Get Product Details (for Supplier ID)",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        340
+      ],
+      "id": "93b48232-a9b0-449e-b9b9-d576a8d8e578",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      },
+      "notes": "Fetches product details solely to extract the supplier's store ID."
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "supplier_id",
+              "value": "={{ $json.store_info.store_id }}"
+            },
+            {
+              "name": "product_id",
+              "value": "={{ $('2. Get AliExpress Product/Variant ID').item.json.aliexpress_product_id }}"
+            },
+            {
+              "name": "sku_id",
+              "value": "={{ $('2. Get AliExpress Product/Variant ID').item.json.aliexpress_variant_id }}"
+            }
+          ],
+          "number": [
+            {
+              "name": "product_count",
+              "value": "={{ $('1. Split Line Items').item.json.quantity }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "4. Enrich Item with Supplier Info",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1720,
+        340
+      ],
+      "id": "917b2f67-8328-406a-a114-63304561a0d8"
+    },
+    {
+      "parameters": {
+        "mode": "aggregate",
+        "options": {}
+      },
+      "name": "Aggregate Enriched Items",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        560
+      ],
+      "id": "89b53139-4d6d-4767-96a1-f7035661d2d3",
+      "notes": "Collects all the enriched items from the loop into a single array for grouping."
+    },
+    {
+      "parameters": {
+        "javascriptCode": "const items = $input.all();\nconst groupedBySupplier = items.reduce((acc, item) => {\n  const supplierId = item.json.supplier_id;\n  if (!acc[supplierId]) {\n    acc[supplierId] = [];\n  }\n  acc[supplierId].push({\n    product_id: item.json.product_id,\n    sku_id: item.json.sku_id,\n    product_count: item.json.product_count\n  });\n  return acc;\n}, {});\n\nconst result = Object.keys(groupedBySupplier).map(supplierId => {\n  return {\n    json: {\n      supplier_id: supplierId,\n      products: groupedBySupplier[supplierId]\n    }\n  };\n});\n\nreturn result;\n"
+      },
+      "name": "5. Group Items by Supplier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        560
+      ],
+      "id": "834e5659-197e-4b68-8097-f58c70a93144"
+    },
+    {
+      "parameters": {
+        "resource": "order",
+        "operation": "create",
+        "products": "={{ $json.products }}",
+        "addressId": "={{ $('Sanitize Customer Info').item.json.addressId }}",
+        "logisticsNote": "Sou um dropshipper. Por favor, não inclua nenhuma fatura, promoções ou o seu logo no pacote. Envie o mais rápido possível. Obrigado!",
+        "options": {}
+      },
+      "name": "6. Create AliExpress Order",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        1720,
+        560
+      ],
+      "id": "3b290b29-21b9-4a0b-aa8a-360d5b4dd6b0",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "columns": {
+          "fields": [
+            {
+              "column": "nuvemshop_order_id",
+              "expression": "={{ $('Webhook Trigger').item.json.body.id }}"
+            },
+            {
+              "column": "aliexpress_order_id",
+              "expression": "={{ $json.order_id }}"
+            }
+          ]
+        }
+      },
+      "name": "7. Save Order Map to DB",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        560
+      ],
+      "id": "d0473e35-502b-426b-bf78-9e583c48f86f",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const json = $input.item.json;\nconst shipping = json.body.shipping_address;\nconst customer = json.body.customer;\n\n// --- Sanitize individual fields ---\nconst cpf = (customer.identification || '').replace(/\\D/g, '');\nconst phone = (customer.phone || '').replace(/\\D/g, '');\nconst houseNumber = shipping.number || '';\nconst zipCode = (shipping.zipcode || '').replace(/\\D/g, '');\n\n// --- Validate crucial data ---\nif (cpf.length !== 11 || /^(\\d)\\1+$/.test(cpf)) {\n  throw new Error(`CPF inválido ou ausente para o pedido ${json.body.id}: ${customer.identification}`);\n}\nif (!houseNumber) {\n  throw new Error(`Endereço sem número para o pedido ${json.body.id}.`);\n}\n\n// --- Format data for AliExpress ---\nconst fullPhoneNumber = phone.startsWith('55') ? phone : `55${phone}`;\nlet addressDetail = `${shipping.address}, ${houseNumber}`;\nif (shipping.floor) {\n  addressDetail += ` - ${shipping.floor}`;\n}\n\n// --- Create a clean, structured object and attach it to the payload ---\njson.sanitizedAddress = {\n  contact_person: customer.name,\n  mobile_phone: fullPhoneNumber,\n  country: shipping.country_code || 'BR',\n  province: shipping.province,\n  city: shipping.city,\n  address: addressDetail,\n  zip_code: zipCode,\n  cpf: cpf\n};\n\n// The mock addressId is still needed for the simplified n8n node.\njson.addressId = parseInt(zipCode, 10);\n\nreturn json;\n"
+      },
+      "name": "Sanitize Customer Info",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        560
+      ],
+      "id": "e44446c1-2361-411a-af11-477088b9dd63",
+      "notes": "This node prepares customer data for the AliExpress API.\n- Validates CPF and house number\n- Sanitizes phone numbers and zip codes\n- Creates a clean 'sanitizedAddress' object for robustness"
+    },
+    {
+      "parameters": {},
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        620,
+        820
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-p1q2r3s4t5u6"
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: $json.error.message, executionUrl: $execution.url } }}",
+        "options": {}
+      },
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        840,
+        820
+      ],
+      "id": "g1h2i3j4-k5l6-m7n8-o9p0-q1r2s3t4u5v6"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check if Paid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Split Line Items": {
+      "main": [
+        [
+          {
+            "node": "2. Get AliExpress Product/Variant ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Paid": {
+      "main": [
+        [
+          {
+            "node": "1. Split Line Items",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aggregate Enriched Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Get AliExpress Product/Variant ID": {
+      "main": [
+        [
+          {
+            "node": "3. Get Product Details (for Supplier ID)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Get Product Details (for Supplier ID)": {
+      "main": [
+        [
+          {
+            "node": "4. Enrich Item with Supplier Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Enrich Item with Supplier Info": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Enriched Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Enriched Items": {
+      "main": [
+        [
+          {
+            "node": "5. Group Items by Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Group Items by Supplier": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Customer Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Create AliExpress Order": {
+      "main": [
+        [
+          {
+            "node": "7. Save Order Map to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Customer Info": {
+      "main": [
+        [
+          {
+            "node": "6. Create AliExpress Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

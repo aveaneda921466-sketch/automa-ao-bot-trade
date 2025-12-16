@@ -1,0 +1,126 @@
+{
+  "name": "Nuvemshop Tracking (Parent/Dispatcher - Multi-Supplier)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "number": 4,
+              "unit": "hours"
+            }
+          ]
+        }
+      },
+      "name": "Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        820,
+        340
+      ],
+      "id": "e6cfc989-1382-45e0-827e-8c6eb53e7f6e"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "select": "aliexpress_order_id, nuvemshop_order_id",
+        "filters": {
+          "filters": [
+            {
+              "field": "tracking_code",
+              "operator": "is",
+              "value": "={{ null }}"
+            },
+            {
+              "field": "aliexpress_order_id",
+              "operator": "isnot",
+              "value": "={{ null }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "1. Get Orders w/o Tracking Code",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        340
+      ],
+      "id": "2ed77042-4b21-4f30-8914-1e715399580b",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 50,
+        "options": {}
+      },
+      "name": "Split into Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        340
+      ],
+      "id": "022d1033-6623-45c1-9689-0b7348982b6b"
+    },
+    {
+      "parameters": {
+        "path": "YOUR_TRACKING_CHILD_WORKFLOW_URL",
+        "options": {}
+      },
+      "name": "2. Execute Child Tracking",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        340
+      ],
+      "id": "22ff77c1-8849-411a-8c7c-87b6058e577d"
+    }
+  ],
+  "connections": {
+    "Every 4 Hours": {
+      "main": [
+        [
+          {
+            "node": "1. Get Orders w/o Tracking Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Get Orders w/o Tracking Code": {
+      "main": [
+        [
+          {
+            "node": "Split into Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split into Batches": {
+      "main": [
+        [
+          {
+            "node": "2. Execute Child Tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

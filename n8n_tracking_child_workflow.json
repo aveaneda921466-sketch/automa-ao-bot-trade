@@ -1,0 +1,209 @@
+{
+  "name": "Nuvemshop Tracking (Child/Worker - Multi-Supplier)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook-tracking-child",
+        "options": {}
+      },
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        820,
+        340
+      ],
+      "id": "2d1a3375-9b2e-4b6a-9b1b-936a287a2e7c",
+      "webhookId": "YOUR_TRACKING_CHILD_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "operation": "fromArray",
+        "value": "={{ $json.body }}"
+      },
+      "name": "Split Batched Orders",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        340
+      ],
+      "id": "e2f1852c-7a91-4c6e-b3f2-1a6f8b5f3a1d"
+    },
+    {
+      "parameters": {
+        "resource": "shipping",
+        "operation": "get",
+        "orderId": "={{ $json.aliexpress_order_id }}"
+      },
+      "name": "1. Get Shipping Info",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        1260,
+        340
+      ],
+      "id": "a9e2621e-1823-45f8-b3d9-69f2e3c75c82",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.tracking_number }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "name": "If Tracking Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        340
+      ],
+      "id": "8e3d64f8-1d9c-4c3e-8b1e-9a2c2b3d8a1f"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "filters": {
+          "filters": [
+            {
+              "field": "aliexpress_order_id",
+              "operator": "eq",
+              "value": "={{ $('Split Batched Orders').item.json.aliexpress_order_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "fields": [
+            {
+              "column": "tracking_code",
+              "expression": "={{ $json.tracking_number }}"
+            },
+            {
+              "column": "shipping_provider",
+              "expression": "={{ $json.shipping_provider_name }}"
+            }
+          ]
+        }
+      },
+      "name": "2. Update DB with Tracking",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1700,
+        340
+      ],
+      "id": "2e7a1b3d-1a2c-4b5d-8e9f-3a4b5c6d7e8f",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $credentials.nuvemshopApi.url }}/v1/{{ $credentials.nuvemshopApi.storeId }}/orders/{{ $('Split Batched Orders').item.json.nuvemshop_order_id }}/shipping_fulfillments",
+        "method": "POST",
+        "authentication": "apiKey",
+        "headerAuth": {
+          "name": "Authentication",
+          "value": "bearer {{ $credentials.nuvemshopApi.accessToken }}"
+        },
+        "name": "User-Agent",
+        "value": "={{ $credentials.nuvemshopApi.userAgent }}",
+        "jsonBody": "={{ { shipping_carrier_name: $json.shipping_provider_name, shipping_tracking_number: $json.tracking_number, notify_customer: true } }}",
+        "options": {
+          "rateLimit": {
+            "rate": 2,
+            "unit": "seconds"
+          }
+        }
+      },
+      "name": "3. Update Nuvemshop with Tracking",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1920,
+        340
+      ],
+      "id": "b3e4d5f6-1a2b-3c4d-5e6f-7a8b9c0d1e2f",
+      "credentials": {
+        "nuvemshopApi": {
+          "id": "YOUR_NUVEMSHOP_CREDENTIAL_ID",
+          "name": "Nuvemshop API Credential"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Split Batched Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Batched Orders": {
+      "main": [
+        [
+          {
+            "node": "1. Get Shipping Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Get Shipping Info": {
+      "main": [
+        [
+          {
+            "node": "If Tracking Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Tracking Exists": {
+      "main": [
+        [
+          {
+            "node": "2. Update DB with Tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Update DB with Tracking": {
+      "main": [
+        [
+          {
+            "node": "3. Update Nuvemshop with Tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

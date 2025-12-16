@@ -1,0 +1,388 @@
+{
+  "name": "Nuvemshop Sync (Parent/Dispatcher)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "triggerAt": {
+            "hour": 1
+          }
+        }
+      },
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        820,
+        340
+      ],
+      "id": "764ea37c-3f4c-473d-86f1-a12810a996f0"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_map",
+        "select": "nuvemshop_product_id",
+        "options": {}
+      },
+      "name": "1. Get All Mapped Products",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        340
+      ],
+      "id": "e305e55e-3c3e-4395-8e7c-87d400e96417",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 100,
+        "options": {}
+      },
+      "name": "Split into Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        340
+      ],
+      "id": "180b7218-c57d-411a-8356-833446b04e6c"
+    },
+    {
+      "parameters": {
+        "url": "={{ $credentials.nuvemshopApi.url }}",
+        "path": "v1/{{ $credentials.nuvemshopApi.storeId }}/products",
+        "authentication": "apiKey",
+        "headerAuth": {
+          "name": "Authentication",
+          "value": "bearer {{ $credentials.nuvemshopApi.accessToken }}"
+        },
+        "name": "User-Agent",
+        "value": "={{ $credentials.nuvemshopApi.userAgent }}",
+        "queryParameters": {
+          "fields": "id,variants",
+          "per_page": 100,
+          "page": "={{ $json.page || 1 }}"
+        },
+        "options": {
+          "fullResponse": true
+        }
+      },
+      "name": "Fetch Live Products (Paginated)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1040,
+        560
+      ],
+      "id": "314f1ed0-e597-4029-9e8c-8591f855d606",
+      "credentials": {
+        "nuvemshopApi": {
+          "id": "YOUR_NUVEMSHOP_CREDENTIAL_ID",
+          "name": "Nuvemshop API Credential"
+        }
+      },
+      "notes": "Fetches all products from the store. It's configured to auto-paginate using a loop."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.headers.link }}",
+              "operation": "contains",
+              "value2": "rel=\"next\""
+            }
+          ]
+        }
+      },
+      "name": "Has Next Page?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1260,
+        560
+      ],
+      "id": "67232231-1e9a-41f2-b8ec-f22285514f96"
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "page",
+              "value": "={{ $json.page + 1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Increment Page",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1260,
+        780
+      ],
+      "id": "58c351b6-a677-4df3-a1f0-70f90e663a92"
+    },
+    {
+      "parameters": {
+        "operation": "fromArray",
+        "value": "={{ $json.body }}"
+      },
+      "name": "Split Live Products",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        560
+      ],
+      "id": "6d967d6c-686c-4ca8-ab64-8095f573e86c"
+    },
+    {
+      "parameters": {
+        "keep": "first",
+        "options": {}
+      },
+      "name": "NoOp",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        820,
+        560
+      ],
+      "id": "8470a7dd-f726-4078-9e5b-3b36a187a55f"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "mappedProductIds",
+              "value": "={{ $items().map(item => item.json.nuvemshop_product_id).join(',') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Aggregate Mapped IDs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1700,
+        450
+      ],
+      "id": "a647d0e4-c5a4-4f93-b605-67343c162235"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $('Aggregate Mapped IDs').item.json.mappedProductIds }}",
+              "operation": "notContains",
+              "value2": "={{ $json.id }}"
+            }
+          ]
+        },
+        "options": {
+          "caseSensitive": false
+        }
+      },
+      "name": "Check if Product is Dead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        560
+      ],
+      "id": "55e2d67d-d129-4700-a544-24e525a4078b",
+      "notes": "If a product exists on Nuvemshop but not in our mapping table, it's a 'dead' product (not dropshipped). We want to set its stock to 0 to prevent sales."
+    },
+    {
+      "parameters": {
+        "url": "={{ $credentials.nuvemshopApi.url }}",
+        "path": "v1/{{ $credentials.nuvemshopApi.storeId }}/products/{{ $json.id }}",
+        "method": "PUT",
+        "authentication": "apiKey",
+        "headerAuth": {
+          "name": "Authentication",
+          "value": "bearer {{ $credentials.nuvemshopApi.accessToken }}"
+        },
+        "name": "User-Agent",
+        "value": "={{ $credentials.nuvemshopApi.userAgent }}",
+        "jsonBody": "={{ { variants: $json.variants.map(v => ({ id: v.id, stock: 0 })) } }}",
+        "options": {
+          "rateLimit": {
+            "rate": 2,
+            "unit": "seconds"
+          }
+        }
+      },
+      "name": "Set Stock to 0",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1920,
+        560
+      ],
+      "id": "03816a7f-94d3-463d-82c5-75e11f7c5031",
+      "credentials": {
+        "nuvemshopApi": {
+          "id": "YOUR_NUVEMSHOP_CREDENTIAL_ID",
+          "name": "Nuvemshop API Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "YOUR_SYNC_CHILD_WORKFLOW_URL",
+        "options": {}
+      },
+      "name": "2. Execute Child Sync",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        340
+      ],
+      "id": "834ed81e-8fd9-43c3-8822-7930922e92da"
+    }
+  ],
+  "connections": {
+    "Daily Trigger": {
+      "main": [
+        [
+          {
+            "node": "1. Get All Mapped Products",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "NoOp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Get All Mapped Products": {
+      "main": [
+        [
+          {
+            "node": "Split into Batches",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aggregate Mapped IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split into Batches": {
+      "main": [
+        [
+          {
+            "node": "2. Execute Child Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Live Products (Paginated)": {
+      "main": [
+        [
+          {
+            "node": "Has Next Page?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Live Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Next Page?": {
+      "main": [
+        [
+          {
+            "node": "Increment Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Page": {
+      "main": [
+        [
+          {
+            "node": "Fetch Live Products (Paginated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Live Products": {
+      "main": [
+        [
+          {
+            "node": "Check if Product is Dead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NoOp": {
+      "main": [
+        [
+          {
+            "node": "Fetch Live Products (Paginated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Mapped IDs": {
+      "main": [
+        [
+          {
+            "node": "Check if Product is Dead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Product is Dead": {
+      "main": [
+        [
+          {
+            "node": "Set Stock to 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}
