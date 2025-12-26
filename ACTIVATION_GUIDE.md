@@ -27,8 +27,22 @@ A base de dados é a memória do seu sistema. Os passos a seguir irão criar tod
     3.  `supabase_schema_categories.sql`
     4.  `supabase_alter_categories.sql`
     5.  `supabase_schema_orders_map.sql`
+    6.  `supabase_schema_settings.sql`
 
-Ao final deste passo, você terá 5 tabelas criadas no seu banco de dados, prontas para serem usadas pelos workflows.
+Ao final deste passo, você terá todas as tabelas criadas no seu banco de dados, prontas para serem usadas pelos workflows.
+
+---
+
+## Passo 1.5: Gerenciando as Regras de Negócio
+
+Uma das melhorias deste sistema é a capacidade de gerenciar regras de negócio (como a sua margem de lucro) diretamente na base de dados, sem precisar editar os workflows.
+
+1.  No Supabase, navegue até **Table Editor** no menu lateral.
+2.  Selecione a tabela `automation_settings`.
+3.  Você verá duas entradas que foram criadas pelo script SQL:
+    -   `profit_margin_multiplier`: O multiplicador aplicado sobre o preço de custo. O valor padrão é `2.5`.
+    -   `safety_stock_buffer`: A quantidade de estoque subtraída do valor real para evitar vender produtos sem estoque. O valor padrão é `5`.
+4.  Para alterar uma regra, simplesmente clique na célula `setting_value` correspondente, edite o valor e salve. A sua automação usará o novo valor na próxima vez que for executada.
 
 ---
 

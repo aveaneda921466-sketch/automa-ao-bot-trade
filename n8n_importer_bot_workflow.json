@@ -18,6 +18,30 @@
     },
     {
       "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "automation_settings",
+        "select": "*",
+        "options": {}
+      },
+      "name": "Get Automation Settings",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        340
+      ],
+      "id": "1c5f3b7a-8d9e-4c6f-b8a0-1d2e3f4g5h6i",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      },
+      "notes": "Loads dynamic business rules from the database."
+    },
+    {
+      "parameters": {
         "url": "https://open.er-api.com/v6/latest/USD",
         "options": {}
       },
@@ -25,7 +49,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        840,
+        1060,
         340
       ],
       "id": "f1g2h3i4-j5k6-l7m8-n9o0-p1q2r3s4t5u6",
@@ -33,13 +57,13 @@
     },
     {
       "parameters": {
-        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\n\n// --- CONFIGURATION ---\nconst PROFIT_MARGIN_MULTIPLIER = 2.5; \nconst SAFETY_STOCK_BUFFER = 5;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPrice = parseFloat(sku.price);\n  const calculatedPrice = costPrice * CURRENCY_CONVERSION_RATE_USD_BRL * PROFIT_MARGIN_MULTIPLIER;\n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title,\n  description: product.product_desc || 'Descrição não disponível.',\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
+        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\nconst dbSettings = $('Get Automation Settings').all().map(item => item.json);\n\n// --- CONFIGURATION ---\n// Helper function to create a settings object from the DB array\nconst settings = dbSettings.reduce((acc, setting) => {\n  acc[setting.setting_key] = setting.setting_value;\n  return acc;\n}, {});\n\n// Get settings from the database with safe fallbacks\nconst PROFIT_MARGIN_MULTIPLIER = parseFloat(settings.profit_margin_multiplier) || 2.5; \nconst SAFETY_STOCK_BUFFER = parseInt(settings.safety_stock_buffer, 10) || 5;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPrice = parseFloat(sku.price);\n  const calculatedPrice = costPrice * CURRENCY_CONVERSION_RATE_USD_BRL * PROFIT_MARGIN_MULTIPLIER;\n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title,\n  description: product.product_desc || 'Descrição não disponível.',\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
       },
       "name": "1. Transform Data & Apply Pricing",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1060,
+        1280,
         340
       ],
       "id": "a1b2c3d4-e5f6-g7h8-i9j0-k1l2m3n4o5p6"
@@ -67,7 +91,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        1280,
+        1500,
         340
       ],
       "id": "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6",
@@ -87,7 +111,7 @@
       "type": "n8n-nodes-base.itemLists",
       "typeVersion": 2,
       "position": [
-        1500,
+        1720,
         340
       ],
       "id": "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6"
@@ -100,7 +124,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1720,
+        1940,
         340
       ],
       "id": "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6"
@@ -116,7 +140,7 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        1940,
+        2160,
         340
       ],
       "id": "e1f2g3h4-i5j6-k7l8-m9n0-o1p2q3r4s5t6",
@@ -156,6 +180,17 @@
   ],
   "connections": {
     "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Automation Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Automation Settings": {
       "main": [
         [
           {
