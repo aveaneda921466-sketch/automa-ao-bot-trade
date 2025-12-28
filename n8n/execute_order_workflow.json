@@ -1,0 +1,105 @@
+{
+  "name": "Trading Bot: Executar Ordem na OKX",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "a1b2c3d4e5f6",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "
+// Extrai os dados do webhook
+const signalData = $json.body;
+
+// Mapeia o sinal para os parâmetros da OKX
+const symbol = 'BTC-USDT-SWAP';
+const side = signalData.signal === 'LONG' ? 'buy' : 'sell';
+const posSide = signalData.signal === 'LONG' ? 'long' : 'short';
+const amount = signalData.position_size;
+const slPrice = signalData.stop_loss;
+const tpPrice = signalData.take_profit_1;
+
+// Retorna os parâmetros para o próximo nó
+return {
+  symbol,
+  side,
+  posSide,
+  amount,
+  slPrice,
+  tpPrice
+};
+"
+      },
+      "name": "Mapear Sinal para Ordem",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "private",
+        "operation": "placeOrder",
+        "instrumentId": "={{$node[\"Mapear Sinal para Ordem\"].json.symbol}}",
+        "tradeMode": "cross",
+        "side": "={{$node[\"Mapear Sinal para Ordem\"].json.side}}",
+        "positionSide": "={{$node[\"Mapear Sinal para Ordem\"].json.posSide}}",
+        "orderType": "market",
+        "size": "={{$node[\"Mapear Sinal para Ordem\"].json.amount}}",
+        "stopLoss": {
+          "slPrice": "={{$node[\"Mapear Sinal para Ordem\"].json.slPrice}}"
+        },
+        "takeProfit": {
+          "tpPrice": "={{$node[\"Mapear Sinal para Ordem\"].json.tpPrice}}"
+        }
+      },
+      "name": "OKX Place Order",
+      "type": "n8n-nodes-okx.okx",
+      "typeVersion": 1,
+      "position": [
+        750,
+        300
+      ],
+      "credentials": {
+        "okxApi": "YOUR_OKX_CREDENTIALS_ID"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Mapear Sinal para Ordem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mapear Sinal para Ordem": {
+      "main": [
+        [
+          {
+            "node": "OKX Place Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {}
+}

@@ -1,0 +1,12 @@
+ccxt
+pandas
+pandas_ta
+numpy
+requests
+matplotlib
+scipy
+websockets
+redis
+Flask
+gunicorn
+python-telegram-bot
