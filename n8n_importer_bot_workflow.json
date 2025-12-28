@@ -53,7 +53,11 @@
         340
       ],
       "id": "f1g2h3i4-j5k6-l7m8-n9o0-p1q2r3s4t5u6",
-      "notes": "Fetches the latest USD to BRL conversion rate from a free API."
+      "notes": "Fetches the latest USD to BRL conversion rate from a free API.",
+      "retryOnFail": {
+        "retries": 3,
+        "interval": "{{ $attempt * 10000 }}"
+      }
     },
     {
       "parameters": {
@@ -100,6 +104,10 @@
           "id": "YOUR_NUVEMSHOP_CREDENTIAL_ID",
           "name": "Nuvemshop API Credential"
         }
+      },
+      "retryOnFail": {
+        "retries": 3,
+        "interval": "{{ $attempt * 10000 }}"
       }
     },
     {

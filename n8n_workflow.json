@@ -103,7 +103,11 @@
           "name": "AliExpress API Credential"
         }
       },
-      "notes": "Fetches product details solely to extract the supplier's store ID."
+      "notes": "Fetches product details solely to extract the supplier's store ID.",
+      "retryOnFail": {
+        "retries": 3,
+        "interval": "{{ $attempt * 10000 }}"
+      }
     },
     {
       "parameters": {
@@ -190,6 +194,10 @@
           "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
           "name": "AliExpress API Credential"
         }
+      },
+      "retryOnFail": {
+        "retries": 3,
+        "interval": "{{ $attempt * 10000 }}"
       }
     },
     {

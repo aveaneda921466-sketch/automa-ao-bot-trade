@@ -122,7 +122,11 @@
           "name": "AliExpress API Credential"
         }
       },
-      "notes": "Finds the top 50 best-selling products in the given category that ship to Brazil."
+      "notes": "Finds the top 50 best-selling products in the given category that ship to Brazil.",
+      "retryOnFail": {
+        "retries": 3,
+        "interval": "{{ $attempt * 10000 }}"
+      }
     },
     {
       "parameters": {
@@ -229,6 +233,10 @@
           "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
           "name": "AliExpress API Credential"
         }
+      },
+      "retryOnFail": {
+        "retries": 3,
+        "interval": "{{ $attempt * 10000 }}"
       }
     },
     {
