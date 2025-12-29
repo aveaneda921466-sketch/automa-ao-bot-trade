@@ -42,7 +42,9 @@ class TestPositionManager(unittest.TestCase):
             self.mock_executor.update_stop_loss = AsyncMock(return_value={'id': 'sl124', 'price': new_swing_low})
 
             # 3. Executa a Lógica
-            await manager._check_and_update_sl()
+            manager.start()
+            manager._check_and_update_ts()
+            await asyncio.sleep(0.01) # Allow tasks to run
 
             # 4. Verificação
             self.mock_executor.update_stop_loss.assert_called_once_with('sl123', 'BTC/USDT', new_swing_low)
@@ -75,7 +77,9 @@ class TestPositionManager(unittest.TestCase):
             self.mock_executor.update_stop_loss = AsyncMock(return_value={'id': 'sl457', 'price': new_swing_high})
 
             # 3. Executa a Lógica
-            await manager._check_and_update_sl()
+            manager.start()
+            manager._check_and_update_ts()
+            await asyncio.sleep(0.01) # Allow tasks to run
 
             # 4. Verificação
             self.mock_executor.update_stop_loss.assert_called_once_with('sl456', 'BTC/USDT', new_swing_high)
@@ -92,10 +96,61 @@ class TestPositionManager(unittest.TestCase):
             self.mock_symbol_manager.get_latest_smc_analysis.return_value = {'last_swing_low': 29500}
             self.mock_executor.update_stop_loss = AsyncMock()
 
-            await manager._check_and_update_sl()
+            manager.start()
+            manager._check_and_update_ts()
+            await asyncio.sleep(0.01) # Allow tasks to run
 
             self.mock_executor.update_stop_loss.assert_not_called()
             self.assertEqual(manager.current_stop_loss, initial_sl)
+
+        asyncio.run(run_test())
+
+    def test_partial_take_profit_and_be_flow(self):
+        """
+        Testa o ciclo completo: TP1 é atingido, BE é acionado, TP2 é atingido.
+        """
+        async def run_test():
+            # 1. Configuração da Posição com 2 TPs
+            entry_price = 40000
+            sl_price = 39800
+            tp1_price = 40200 # 1R
+            tp2_price = 40400 # 2R
+
+            trade_data = {
+                'symbol': 'BTC/USDT', 'side': 'LONG', 'entry_price': entry_price, 'amount': 2.0,
+                'stop_loss_order': {'id': 'sl123', 'price': sl_price},
+                'take_profit_orders': [
+                    {'id': 'tp1', 'price': tp1_price, 'amount': 1.0},
+                    {'id': 'tp2', 'price': tp2_price, 'amount': 1.0},
+                ]
+            }
+            self.mock_executor.update_stop_loss = AsyncMock(return_value={'id': 'sl124', 'price': entry_price})
+
+            manager = PositionManager(trade_data, self.mock_symbol_manager, self.mock_executor, self.config)
+            manager.start()
+
+            # 2. Simula o TP1 a ser atingido
+            closed_tp1_order = {'id': 'tp1', 'amount': 1.0}
+            manager.on_trade_closed(closed_tp1_order)
+            await asyncio.sleep(0.01) # Dá tempo para a tarefa de atualização do SL ser executada
+
+            # 3. Verificações após TP1
+            self.assertEqual(manager.current_position_size, 1.0)
+            self.assertEqual(len(manager.active_tp_orders), 1)
+            self.assertEqual(manager.active_tp_orders[0]['id'], 'tp2')
+            self.assertTrue(manager.be_triggered)
+            # Verifica se o SL foi movido para o preço de entrada (break-even)
+            self.mock_executor.update_stop_loss.assert_called_once_with('sl123', 'BTC/USDT', entry_price)
+
+            # 4. Simula o TP2 a ser atingido
+            closed_tp2_order = {'id': 'tp2', 'amount': 1.0}
+            manager.on_trade_closed(closed_tp2_order)
+            await asyncio.sleep(0.01)
+
+            # 5. Verificações Finais
+            self.assertAlmostEqual(manager.current_position_size, 0.0)
+            self.assertEqual(len(manager.active_tp_orders), 0)
+            self.assertFalse(manager.is_running()) # O manager deve parar após fechar a posição
 
         asyncio.run(run_test())
 

@@ -32,7 +32,18 @@ class Backtester:
 
         self.trades = []
         self.equity_curve = []
-        self.open_trade = None
+        self.open_trade = None # Irá guardar o estado do trade aberto
+
+        # Carrega a configuração de TP múltiplo
+        self.tp_targets_rr = []
+        tp_targets_rr_str = self.config.get('EXECUTION', 'TP_TARGETS_RR', fallback='').strip()
+        if tp_targets_rr_str:
+            self.tp_targets_rr = [float(t.strip()) for t in tp_targets_rr_str.split(',')]
+
+        self.tp_close_pct = []
+        tp_close_pct_str = self.config.get('EXECUTION', 'TP_CLOSE_PCT', fallback='').strip()
+        if tp_close_pct_str:
+            self.tp_close_pct = [int(p.strip()) for p in tp_close_pct_str.split(',')]
 
     def run(self):
         logging.info("A iniciar simulação de backtesting...")
@@ -72,43 +83,69 @@ class Backtester:
 
         entry_price = entry_price_raw * (1 + self.slippage_pct) if side == 'LONG' else entry_price_raw * (1 - self.slippage_pct)
         stop_loss = self.risk_manager.calcular_stop_loss_dinamico(market_window, entry_price, side)
-        rr = self.config.getfloat('EXECUTION', 'TRAILING_STOP_DISTANCE_RR', fallback=2.0)
-
-        if side == 'LONG': take_profit = entry_price + (entry_price - stop_loss) * rr
-        else: take_profit = entry_price - (stop_loss - entry_price) * rr
 
         pos_size = self.risk_manager.calcular_tamanho_posicao(entry_price, stop_loss, valor_em_risco)
         if pos_size <= 0: return
 
-        self.capital -= pos_size * entry_price * self.fee_pct
+        self.capital -= pos_size * entry_price * self.fee_pct # Taxa de entrada
+
+        take_profit_levels = []
+        if self.tp_targets_rr and len(self.tp_targets_rr) == len(self.tp_close_pct):
+            risk_per_unit = abs(entry_price - stop_loss)
+            cumulative_size = 0
+            for i, rr in enumerate(self.tp_targets_rr):
+                tp_price = entry_price + (risk_per_unit * rr) if side == 'LONG' else entry_price - (risk_per_unit * rr)
+                size_to_close = pos_size * (self.tp_close_pct[i] / 100.0)
+                take_profit_levels.append({'price': tp_price, 'size': size_to_close, 'is_hit': False})
+                cumulative_size += size_to_close
 
         self.open_trade = {
             'entry_timestamp': market_window.index[-1], 'entry_price': entry_price, 'side': side,
-            'size': pos_size, 'stop_loss': stop_loss, 'take_profit': take_profit,
+            'initial_size': pos_size, 'current_size': pos_size, 'stop_loss': stop_loss,
+            'take_profit_levels': take_profit_levels, 'be_triggered': False
         }
-        logging.info(f"TRADE ABERTO: {side} {pos_size:.4f} a {entry_price:.2f}")
+        logging.info(f"TRADE ABERTO: {side} {pos_size:.4f} a {entry_price:.2f}, SL: {stop_loss:.2f}")
 
     def _update_open_trade(self, candle):
         if not self.open_trade: return
 
-        exit_price = None
-        if self.open_trade['side'] == 'LONG':
-            if candle['low'] <= self.open_trade['stop_loss']: exit_price = self.open_trade['stop_loss']
-            elif candle['high'] >= self.open_trade['take_profit']: exit_price = self.open_trade['take_profit']
-        else:
-            if candle['high'] >= self.open_trade['stop_loss']: exit_price = self.open_trade['stop_loss']
-            elif candle['low'] <= self.open_trade['take_profit']: exit_price = self.open_trade['take_profit']
+        # 1. Verifica os TPs (fechos parciais)
+        for tp in self.open_trade['take_profit_levels']:
+            if tp['is_hit']: continue
 
-        if exit_price:
-            pnl = (exit_price - self.open_trade['entry_price']) * self.open_trade['size']
+            tp_hit = (self.open_trade['side'] == 'LONG' and candle['high'] >= tp['price']) or \
+                     (self.open_trade['side'] == 'SHORT' and candle['low'] <= tp['price'])
+
+            if tp_hit:
+                pnl = (tp['price'] - self.open_trade['entry_price']) * tp['size']
+                if self.open_trade['side'] == 'SHORT': pnl = -pnl
+                pnl -= tp['size'] * tp['price'] * self.fee_pct # Taxa de saída
+                self.capital += pnl
+
+                self.open_trade['current_size'] -= tp['size']
+                tp['is_hit'] = True
+
+                self.trades.append({'type': 'TP_PARTIAL', 'price': tp['price'], 'size': tp['size'], 'pnl': pnl, 'timestamp': candle.name})
+                logging.info(f"TP PARCIAL ATINGIDO: {tp['size']:.4f} a {tp['price']:.2f}, P&L: {pnl:.2f}, Capital: {self.capital:.2f}")
+
+                # Aciona o break-even após o primeiro TP
+                if not self.open_trade['be_triggered']:
+                    self.open_trade['stop_loss'] = self.open_trade['entry_price']
+                    self.open_trade['be_triggered'] = True
+                    logging.info(f"BREAK-EVEN ACIONADO: SL movido para {self.open_trade['entry_price']:.2f}")
+
+        # 2. Verifica o SL (fecho total)
+        sl_hit = (self.open_trade['side'] == 'LONG' and candle['low'] <= self.open_trade['stop_loss']) or \
+                 (self.open_trade['side'] == 'SHORT' and candle['high'] >= self.open_trade['stop_loss'])
+
+        if sl_hit:
+            pnl = (self.open_trade['stop_loss'] - self.open_trade['entry_price']) * self.open_trade['current_size']
             if self.open_trade['side'] == 'SHORT': pnl = -pnl
-
-            pnl -= self.open_trade['size'] * exit_price * self.fee_pct
+            pnl -= self.open_trade['current_size'] * self.open_trade['stop_loss'] * self.fee_pct
             self.capital += pnl
 
-            trade_log = {**self.open_trade, 'exit_timestamp': candle.name, 'exit_price': exit_price, 'pnl': pnl}
-            self.trades.append(trade_log)
-            logging.info(f"TRADE FECHADO: P&L: {pnl:.2f} | Capital: {self.capital:.2f}")
+            self.trades.append({'type': 'STOP_LOSS', 'price': self.open_trade['stop_loss'], 'size': self.open_trade['current_size'], 'pnl': pnl, 'timestamp': candle.name})
+            logging.info(f"STOP LOSS ATINGIDO: Posição fechada a {self.open_trade['stop_loss']:.2f}, P&L: {pnl:.2f}, Capital: {self.capital:.2f}")
             self.open_trade = None
 
     def _generate_report(self):

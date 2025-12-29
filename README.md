@@ -45,6 +45,7 @@ Abra `config.ini` e preencha:
 - `MODE`: `paper` para simulação, `live` para trading real.
 - `WEBHOOK_URL`: O seu URL do N8N para receber os sinais.
 - `OKX_API_KEY`, `OKX_API_SECRET`, `OKX_API_PASSWORD`: As suas credenciais da API da OKX.
+- `TP_TARGETS_RR` e `TP_CLOSE_PCT`: Para configurar a nova funcionalidade de lucros parciais. Deixe em branco para usar um único TP gerido pelo Trailing Stop.
 
 **c) Instale as dependências:**
 ```bash

@@ -64,7 +64,14 @@ class Orchestrator:
             new_data.set_index('timestamp', inplace=True)
             manager.update_historical_data(new_data)
 
-            if symbol not in self.active_positions:
+            # Se houver uma posição ativa para este símbolo, notifica o PositionManager
+            if symbol in self.active_positions:
+                position_manager = self.active_positions[symbol]
+                if position_manager.is_running():
+                    position_manager.on_new_candle(new_data)
+
+            # Se não houver posição ativa, procura por um novo sinal
+            else:
                 await self.processar_sinal(manager)
 
     async def processar_sinal(self, manager):
@@ -115,40 +122,92 @@ class Orchestrator:
         entry_price = self.symbol_managers[symbol].historical_data['close'].iloc[-1]
         stop_loss = self.risk_manager.calcular_stop_loss_dinamico(self.symbol_managers[symbol].historical_data, entry_price, side)
         pos_size = self.risk_manager.calcular_tamanho_posicao(entry_price, stop_loss, valor_em_risco)
-        if pos_size <= 0: return
 
-        order = await self.executor.criar_ordem_mercado(symbol, 'buy' if side == 'LONG' else 'sell', pos_size)
-        if not order: return
-
-        sl_order = await self.executor.place_stop_loss(symbol, 'buy' if side == 'LONG' else 'sell', pos_size, stop_loss)
-        if not sl_order:
-            logging.error(f"Não foi possível colocar SL para {symbol}. A fechar a posição.")
+        if pos_size <= 0:
+            logging.warning(f"Tamanho da posição calculado é zero ou negativo para {symbol}. Ordem não executada.")
             return
 
-        trade_data = {**order, 'side': side, 'stop_loss_order': sl_order}
+        order = await self.executor.criar_ordem_mercado(symbol, side, pos_size)
+        if not order:
+            return
+
+        # --- Lógica de Múltiplos Take-Profits ---
+        tp_orders = []
+        tp_targets_rr_str = self.config.get('EXECUTION', 'TP_TARGETS_RR', fallback='').strip()
+        tp_close_pct_str = self.config.get('EXECUTION', 'TP_CLOSE_PCT', fallback='').strip()
+
+        if tp_targets_rr_str and tp_close_pct_str:
+            tp_targets_rr = [float(t.strip()) for t in tp_targets_rr_str.split(',')]
+            tp_close_pct = [int(p.strip()) for p in tp_close_pct_str.split(',')]
+
+            if len(tp_targets_rr) == len(tp_close_pct) and sum(tp_close_pct) <= 100:
+                logging.info(f"A aplicar estratégia de TP múltiplo para {symbol}: {len(tp_targets_rr)} alvos.")
+                risk_per_unit = abs(entry_price - stop_loss)
+                cumulative_size_placed = 0
+
+                for i, rr_target in enumerate(tp_targets_rr):
+                    tp_price = entry_price + (risk_per_unit * rr_target) if side == 'LONG' else entry_price - (risk_per_unit * rr_target)
+
+                    # Para o último alvo, fecha o restante da posição
+                    if i == len(tp_targets_rr) - 1:
+                        close_size = pos_size - cumulative_size_placed
+                    else:
+                        close_size = pos_size * (tp_close_pct[i] / 100.0)
+
+                    if close_size > 0:
+                        tp_order = await self.executor.place_take_profit(symbol, side, close_size, tp_price)
+                        if tp_order:
+                            tp_orders.append(tp_order)
+                        cumulative_size_placed += close_size
+            else:
+                logging.error(f"Configuração de TP múltiplo inválida para {symbol}. A soma das percentagens excede 100% ou o número de alvos não corresponde.")
+
+        # Se não houver TPs múltiplos, usa um TP único (lógica a ser implementada se necessário)
+        if not tp_orders:
+            logging.info(f"A aplicar TP único para {symbol}.")
+            # Nota: A lógica de TP único foi removida para dar prioridade ao TS e BE.
+            # O PositionManager é agora o único responsável por fechar a posição no lucro.
+            pass
+
+        # Coloca o Stop Loss para a totalidade da posição
+        sl_order = await self.executor.place_stop_loss(symbol, side, pos_size, stop_loss)
+        if not sl_order:
+            logging.error(f"CRÍTICO: Não foi possível colocar a ordem de Stop Loss para {symbol}. A fechar a posição imediatamente por segurança.")
+            await self.executor.close_position(symbol) # Assumindo que o executor tem este método
+            return
+
+        trade_data = {**order, 'side': side, 'stop_loss_order': sl_order, 'take_profit_orders': tp_orders}
         if self.state_manager.is_connected():
             self.state_manager.save_position(symbol, trade_data)
 
         position_manager = PositionManager(trade_data, self.symbol_managers[symbol], self.executor, self.config)
-        await position_manager.start()
+        position_manager.start() # PositionManager agora é síncrono para iniciar
 
         self.active_positions[symbol] = position_manager
         self.risk_manager.registrar_novo_trade(symbol, valor_em_risco)
 
-    async def _on_trade_closed(self, symbol, pnl):
+    async def _on_trade_closed(self, closed_order):
+        """
+        Callback chamado pelo Executor quando uma ordem SL ou TP é executada.
+        """
+        symbol = closed_order.get('symbol')
+        pnl = float(closed_order.get('pnl', 0))
+
         if symbol in self.active_positions:
-            position_manager = self.active_positions.pop(symbol)
-            position_manager.stop()
+            position_manager = self.active_positions[symbol]
+            position_manager.on_trade_closed(closed_order)
 
-            if self.state_manager.is_connected():
-                self.state_manager.delete_position(symbol)
-                self.risk_manager.update_daily_pnl(pnl)
+            # Se o PositionManager se auto-desligou (posição totalmente fechada)
+            if not position_manager.is_running():
+                self.active_positions.pop(symbol)
 
-            # Informa o Guardian sobre o resultado do trade
-            self.guardian.record_trade(pnl)
+                if self.state_manager.is_connected():
+                    self.state_manager.delete_position(symbol)
+                    self.risk_manager.update_daily_pnl(pnl)
 
-            self.risk_manager.remover_trade_fechado(symbol)
-            logging.info(f"Posição para {symbol} fechada com P&L de {pnl:.2f}.")
+                self.guardian.record_trade(pnl)
+                self.risk_manager.remover_trade_fechado(symbol)
+                logging.info(f"Posição final para {symbol} fechada com P&L total de {pnl:.2f}.")
 
     async def _recover_positions(self):
         if not self.state_manager.is_connected():

@@ -25,7 +25,7 @@ class OKXExecutor:
         """Inicia o loop de monitorização em segundo plano."""
         if not self._running:
             self._running = True
-            self._monitoring_task = asyncio.create_task(self._watch_positions_loop())
+            self._monitoring_task = asyncio.create_task(self._watch_orders_loop())
 
     def _setup_exchange(self):
         """Configura a instância do CCXT para a OKX."""
@@ -78,6 +78,36 @@ class OKXExecutor:
             logging.error(f"Erro ao colocar SL para {symbol}: {e}")
             return None
 
+    async def place_take_profit(self, symbol, side, amount, tp_price):
+        """Coloca uma ordem de take profit separada."""
+        try:
+            tp_side = 'sell' if side == 'buy' else 'buy'
+            params = {'takeProfit': {'triggerPrice': tp_price}}
+            tp_order = await self.exchange.create_order(symbol, 'market', tp_side, amount, params)
+            logging.info(f"Ordem de Take Profit para {symbol} colocada em {tp_price}. ID: {tp_order['id']}")
+            return tp_order
+        except Exception as e:
+            logging.error(f"Erro ao colocar TP para {symbol}: {e}")
+            return None
+
+    async def close_position(self, symbol):
+        """Fecha uma posição em aberto a mercado, para casos de emergência."""
+        try:
+            position = self.active_positions.get(symbol)
+            if not position:
+                logging.warning(f"Tentativa de fechar uma posição para {symbol} que não está ativa.")
+                return None
+
+            side = 'sell' if position['side'] == 'long' else 'buy'
+            amount = float(position['contracts'])
+
+            order = await self.exchange.create_order(symbol, 'market', side, amount, {'reduceOnly': True})
+            logging.critical(f"Posição para {symbol} fechada a mercado por segurança. ID da ordem: {order['id']}")
+            return order
+        except Exception as e:
+            logging.error(f"ERRO CRÍTICO AO FECHAR POSIÇÃO para {symbol}: {e}")
+            return None
+
     async def update_stop_loss(self, order_id, symbol, new_sl_price):
         """Atualiza uma ordem de stop loss (cancelando a antiga e criando uma nova)."""
         try:
@@ -91,28 +121,31 @@ class OKXExecutor:
             logging.error(f"Erro ao atualizar o SL para {symbol}: {e}")
             return None
 
-    async def _watch_positions_loop(self):
-        """Usa o WebSocket para monitorizar as posições em tempo real."""
-        logging.info("A iniciar o loop de monitorização de posições da OKX...")
+    async def _watch_orders_loop(self):
+        """Usa o WebSocket para monitorizar ordens (SL/TP) em tempo real."""
+        logging.info("A iniciar o loop de monitorização de ORDENS da OKX...")
         while self._running:
             try:
-                positions = await self.exchange.watch_positions()
-                current_symbols = {p['symbol'] for p in positions if float(p.get('contracts', 0)) > 0}
+                orders = await self.exchange.watch_orders()
+                for order in orders:
+                    # Focamo-nos em ordens que foram completamente preenchidas
+                    if order['status'] == 'closed' and order.get('filled', 0) > 0:
+                        logging.info(f"ORDEM DETETADA: ID {order['id']} para {order['symbol']} foi executada.")
 
-                closed_symbols = set(self.active_positions.keys()) - current_symbols
-                for symbol in closed_symbols:
-                    closed_pos = self.active_positions.pop(symbol)
-                    pnl = float(closed_pos.get('unrealizedPnl', 0))
-                    logging.info(f"Posição para {symbol} foi fechada. P&L: {pnl}")
-                    if self.on_close_callback:
-                        await self.on_close_callback(symbol, pnl)
+                        # Calcula o PNL (simplificado, pode precisar de mais detalhes do objeto 'trade')
+                        entry_price = self.active_positions.get(order['symbol'], {}).get('entryPrice', order['price'])
+                        pnl = (order['price'] - entry_price) * order['filled'] if order['side'] == 'sell' else (entry_price - order['price']) * order['filled']
 
-                self.active_positions = {p['symbol']: p for p in positions if p['symbol'] in current_symbols}
+                        order_with_pnl = {**order, 'pnl': pnl}
+
+                        if self.on_close_callback:
+                            await self.on_close_callback(order_with_pnl)
+
             except asyncio.CancelledError:
-                logging.info("Loop de monitorização de posições cancelado.")
+                logging.info("Loop de monitorização de ordens cancelado.")
                 break
             except Exception as e:
-                logging.error(f"Erro no loop de monitorização de posições: {e}. A reconectar em 10s...")
+                logging.error(f"Erro no loop de monitorização de ordens: {e}. A reconectar em 10s...")
                 await asyncio.sleep(10)
 
     async def fechar_conexao(self):

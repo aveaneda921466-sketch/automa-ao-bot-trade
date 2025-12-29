@@ -1,0 +1,71 @@
+# Ficheiro de Configuração de Exemplo
+
+[TRADING]
+SYMBOLS = BTC/USDT, ETH/USDT, SOL/USDT
+TIMEFRAME = 1m
+MODE = paper
+USE_TESTNET = true
+CAPITAL_INICIAL = 10000
+RISCO_POR_TRADE_PCT = 0.5
+ATR_PERIODO = 14
+
+[RISK]
+MAX_CONCURRENT_TRADES = 3
+MAX_TOTAL_EXPOSURE_PCT = 5.0
+
+[SMC]
+LOOKBACK = 15
+
+[ORDERFLOW]
+CVD_LOOKBACK = 15
+
+[ORDERBOOK]
+# Volume em USD para ser considerado uma "parede de liquidez"
+WALL_THRESHOLD_USD = 500000
+
+[ETF]
+LOOKBACK_DAYS = 5
+POSITIVE_THRESHOLD_USD_M = 100
+NEGATIVE_THRESHOLD_USD_M = -100
+
+[MACRO]
+BLOCK_MINUTES_BEFORE_EVENT = 15
+BLOCK_MINUTES_AFTER_EVENT = 15
+
+[EXECUTION]
+BREAKEVEN_TARGET_RR = 1.0
+TRAILING_STOP_DISTANCE_RR = 1.5
+# Alvos de Take-Profit (baseado em Risco/Retorno) e a percentagem da posição a fechar em cada um.
+# Ex: TP a 1.5R e 3.0R, fechando 50% em cada. Deixar em branco para TP único.
+TP_TARGETS_RR = 1.5, 3.0
+TP_CLOSE_PCT = 50, 50
+
+[BACKTEST]
+TAXA_PCT = 0.04
+SLIPPAGE_PCT = 0.02
+
+[DATA]
+FILENAME = BTC_USDT_1m_historical_data.csv
+
+[OKX]
+API_KEY = COLOQUE_A_SUA_API_KEY_AQUI
+API_SECRET = COLOQUE_O_SEU_API_SECRET_AQUI
+PASSWORD = COLOQUE_A_SUA_PASSWORD_AQUI
+
+[N8N]
+WEBHOOK_URL = COLOQUE_A_SUA_URL_DO_WEBHOOK_DO_N8N_AQUI
+
+[FINNHUB]
+API_KEY = COLOQUE_A_SUA_API_KEY_DA_FINNHUB_AQUI
+
+[TELEGRAM]
+# Token do seu bot do Telegram (obtido do BotFather)
+BOT_TOKEN = SEU_BOT_TOKEN_AQUI
+# ID do chat para onde as notificações serão enviadas
+CHAT_ID = SEU_CHAT_ID_AQUI
+
+[GUARDIAN]
+# Percentagem de perda máxima (negativa) numa janela de tempo que aciona o desligamento. Ex: -1.0 para -1%
+LOSS_THRESHOLD_PCT = -1.0
+# Janela de tempo em minutos para a monitorização de perda rápida.
+TIME_WINDOW_MINUTES = 5

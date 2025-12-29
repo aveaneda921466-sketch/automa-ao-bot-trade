@@ -88,6 +88,31 @@ class PaperTrader:
             return True
         return False
 
+    async def place_take_profit(self, symbol, side, amount, tp_price):
+        """Simula a colocação de uma ordem de take profit."""
+        # Encontra a trade principal para associar este TP
+        target_trade_id = None
+        for order_id, trade in self.active_positions.items():
+            if trade['symbol'] == symbol:
+                target_trade_id = order_id
+                break
+
+        if target_trade_id:
+            tp_order_id = f"tp_{target_trade_id}_{len(self.active_positions[target_trade_id].get('take_profit_orders', [])) + 1}"
+            tp_order = {
+                'id': tp_order_id,
+                'price': tp_price,
+                'amount': amount
+            }
+            if 'take_profit_orders' not in self.active_positions[target_trade_id]:
+                self.active_positions[target_trade_id]['take_profit_orders'] = []
+            self.active_positions[target_trade_id]['take_profit_orders'].append(tp_order)
+            logging.info(f"[PAPER TRADE] Take Profit de {amount} {symbol} colocado em {tp_price:.2f}.")
+            return tp_order
+
+        logging.error(f"[PAPER TRADE] Não foi encontrada nenhuma ordem aberta para {symbol} para associar o TP.")
+        return None
+
     async def _price_monitoring_loop(self):
         """
         Simula um feed de preços e verifica se as posições atingiram SL/TP.
@@ -102,47 +127,60 @@ class PaperTrader:
             # Itera sobre uma cópia para poder modificar o dicionário
             for order_id, trade in list(self.active_positions.items()):
                 price = self.current_prices[trade['symbol']]
-                status = None
 
-                # Verifica o Stop Loss
-                if trade['stop_loss']:
-                    if trade['side'] == 'LONG' and price <= trade['stop_loss']:
-                        status = 'STOP_LOSS'
-                    elif trade['side'] == 'SHORT' and price >= trade['stop_loss']:
-                        status = 'STOP_LOSS'
+                # Verifica o Stop Loss (fecho total)
+                if trade.get('stop_loss_order'):
+                    sl_price = trade['stop_loss_order']['price']
+                    if (trade['side'] == 'buy' and price <= sl_price) or \
+                       (trade['side'] == 'sell' and price >= sl_price):
+                        self._close_position(order_id, trade['stop_loss_order'], 'STOP_LOSS')
+                        continue # Pula para a próxima posição, pois esta foi encerrada
 
-                if status:
-                    self._close_position(order_id, status)
+                # Verifica as ordens de Take Profit (fechos parciais)
+                if trade.get('take_profit_orders'):
+                    for tp_order in list(trade['take_profit_orders']):
+                        tp_price = tp_order['price']
+                        if (trade['side'] == 'buy' and price >= tp_price) or \
+                           (trade['side'] == 'sell' and price <= tp_price):
+                            self._close_position(order_id, tp_order, 'TAKE_PROFIT')
 
-    def _close_position(self, order_id, status):
-        """Fecha a posição, calcula o P&L, regista no log e chama o callback."""
-        if order_id in self.active_positions:
-            trade = self.active_positions.pop(order_id)
+    def _close_position(self, order_id, closed_sub_order, status):
+        """Fecha uma parte ou a totalidade da posição, calcula P&L e chama o callback."""
+        if order_id not in self.active_positions:
+            return
 
-            close_price = self.current_prices[trade['symbol']]
+        trade = self.active_positions[order_id]
+        symbol = trade['symbol']
+        close_price = self.current_prices[symbol]
+        closed_amount = float(closed_sub_order.get('amount', trade['amount']))
 
-            # Calcula o P&L
-            if trade['side'] == 'LONG':
-                pnl = (close_price - trade['entry_price']) * trade['amount']
-            else: # SHORT
-                pnl = (trade['entry_price'] - close_price) * trade['amount']
+        # Calcula o P&L para a parte fechada
+        pnl = (close_price - trade['entry_price']) * closed_amount if trade['side'] == 'buy' \
+              else (trade['entry_price'] - close_price) * closed_amount
 
-            log_entry = {
-                'timestamp_open': trade['timestamp_open'],
-                'timestamp_close': datetime.utcnow(),
-                'symbol': trade['symbol'],
-                'side': trade['side'],
-                'amount': trade['amount'],
-                'entry_price': trade['entry_price'],
-                'sl_price': trade['stop_loss'],
-                'status': status,
-                'pnl': pnl
-            }
-            pd.DataFrame([log_entry]).to_csv(self.log_file, mode='a', header=False, index=False)
-            logging.info(f"[PAPER TRADE] Posição {order_id} ({trade['symbol']}) fechada por {status} com P&L de {pnl:.2f}.")
+        log_entry = {
+            'timestamp_open': trade['timestamp_open'], 'timestamp_close': datetime.utcnow(),
+            'symbol': symbol, 'side': trade['side'], 'amount': closed_amount,
+            'entry_price': trade['entry_price'], 'sl_price': trade['stop_loss'],
+            'status': status, 'pnl': pnl
+        }
+        pd.DataFrame([log_entry]).to_csv(self.log_file, mode='a', header=False, index=False)
 
-            if self.on_close_callback:
-                asyncio.create_task(self.on_close_callback(trade['symbol'], pnl))
+        logging.info(f"[PAPER TRADE] {status} para {symbol}: {closed_amount} fechados com P&L de {pnl:.2f}.")
+
+        # Notifica o Orchestrator com o objeto da ordem fechada
+        if self.on_close_callback:
+            closed_order_with_pnl = {**closed_sub_order, 'symbol': symbol, 'pnl': pnl}
+            asyncio.create_task(self.on_close_callback(closed_order_with_pnl))
+
+        # Se for um fecho de SL, a posição inteira é terminada
+        if status == 'STOP_LOSS':
+            self.active_positions.pop(order_id)
+        else: # Se for um TP, remove apenas a ordem de TP específica
+            trade['take_profit_orders'] = [o for o in trade['take_profit_orders'] if o['id'] != closed_sub_order['id']]
+            # Se não houver mais ordens de TP, a lógica de TS assume
+            if not trade['take_profit_orders']:
+                logging.info(f"[{symbol}] Todos os TPs foram atingidos. Trailing Stop assume o controlo.")
 
     async def fechar_conexao(self):
         """Para o loop de monitorização (interface compatível com OKXExecutor)."""
