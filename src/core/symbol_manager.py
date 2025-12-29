@@ -55,6 +55,10 @@ class SymbolManager:
         self.historical_data = pd.concat([self.historical_data, new_data]).drop_duplicates().iloc[-5000:]
         self.cvd_engine.ohlcv_data = self.historical_data
 
+    def get_historical_data(self):
+        """Retorna uma cópia dos dados históricos para evitar modificações acidentais."""
+        return self.historical_data.copy() if self.historical_data is not None else pd.DataFrame()
+
     async def _orderbook_consumer_loop(self):
         # ... (lógica existente)
         pass

@@ -23,8 +23,6 @@ class Orchestrator:
         self.timeframe = config.get('TRADING', 'TIMEFRAME')
         self.state_manager = StateManager()
         self.market_data_service = MarketDataService(self.symbols, self.timeframe)
-        self.market_data_service.add_candle_listener(self._on_new_candle)
-        self.risk_manager = RiskManager(config, self.state_manager)
         self.etf_engine = ETFFlowEngine(config)
         self.guardian = Guardian(config, self.state_manager)
 
@@ -32,15 +30,20 @@ class Orchestrator:
         self.process_executor = ProcessPoolExecutor()
         self.loop = asyncio.get_event_loop()
 
+        # O Executor precisa do loop, então é inicializado aqui
         mode = config.get('TRADING', 'MODE', fallback='paper')
         executor_class = OKXExecutor if mode == 'live' else PaperTrader
         self.executor = executor_class(config, on_close_callback=self._on_trade_closed)
 
-        # Passa as dependências, incluindo o executor de processos
+        # Os SymbolManagers precisam de todas as dependências acima
         self.symbol_managers = {
             s: SymbolManager(s, config, self.market_data_service, self.etf_engine, self.loop, self.process_executor)
             for s in self.symbols
         }
+
+        # O RiskManager precisa dos symbol_managers para o filtro de correlação
+        self.risk_manager = RiskManager(config, self.state_manager, self.symbol_managers)
+        self.market_data_service.add_candle_listener(self._on_new_candle)
         self.active_positions = {}
         self.guardian_update_task = None
 
@@ -75,16 +78,20 @@ class Orchestrator:
                 await self.processar_sinal(manager)
 
     async def processar_sinal(self, manager):
+        sinal = await manager.processar_analise()
+        if not sinal:
+            return
+
         # --- Camadas de Segurança Globais ---
         if not self.guardian.pode_operar():
             # O Guardian já loga o motivo, então não precisamos logar aqui.
             return
 
-        if not await self.risk_manager.pode_abrir_nova_posicao():
+        # Agora o RiskManager precisa saber qual símbolo estamos a tentar negociar
+        if not await self.risk_manager.pode_abrir_nova_posicao(sinal['symbol']):
             # O RiskManager também já loga o motivo.
             return
 
-        sinal = await manager.processar_analise()
         if sinal:
             # --- Camada de Filtro Macro ---
             etf_bias = self.etf_engine.get_market_bias()

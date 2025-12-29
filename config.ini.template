@@ -12,6 +12,10 @@ ATR_PERIODO = 14
 [RISK]
 MAX_CONCURRENT_TRADES = 3
 MAX_TOTAL_EXPOSURE_PCT = 5.0
+# Filtro de Correlação: Impede a abertura de trades em ativos altamente correlacionados.
+ENABLE_CORRELATION_FILTER = true
+# Limiar de correlação (entre 0 e 1). Ex: 0.7 significa que se a correlação for > 70%, o trade é bloqueado.
+CORRELATION_THRESHOLD = 0.7
 
 [SMC]
 LOOKBACK = 15
