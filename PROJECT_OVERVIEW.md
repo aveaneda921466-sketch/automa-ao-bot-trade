@@ -51,6 +51,7 @@ A lógica de negócio está encapsulada numa série de workflows modulares e int
 O Supabase serve como a "única fonte de verdade" para o estado da automação.
 
 - **`automation_settings`:** Tabela de configurações que armazena regras de negócio (ex: margem de lucro), permitindo ajustes sem alterar os workflows.
+- **`automation_logs`:** Armazena um "diário de bordo" de todas as ações importantes executadas pelos workflows, garantindo a observabilidade do sistema.
 - **`nuvemshop_aliexpress_map`:** Tabela principal que mapeia os IDs dos produtos e variantes entre a Nuvemshop e o AliExpress.
 - **`nuvemshop_aliexpress_orders_map`:** Tabela crucial que implementa a relação "um-para-muitos", ligando um único pedido da Nuvemshop a múltiplos pedidos do AliExpress.
 - **`produtos_descobertos`:** Regista os produtos já analisados pelo "Bot Batedor" para evitar duplicatas.

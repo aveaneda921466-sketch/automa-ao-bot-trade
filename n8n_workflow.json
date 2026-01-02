@@ -10,7 +10,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        620,
+        420,
         560
       ],
       "id": "18f5e714-d891-4c2f-9818-a61113575916",
@@ -46,7 +46,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        840,
+        620,
         560
       ],
       "id": "528574ac-4f6c-4f7f-859a-1158145781a8"
@@ -213,7 +213,7 @@
             },
             {
               "column": "aliexpress_order_id",
-              "expression": "={{ $json.order_id }}"
+              "expression": "={{ $('6. Create AliExpress Order').item.json.order_id }}"
             }
           ]
         }
@@ -222,7 +222,7 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        1940,
+        2160,
         560
       ],
       "id": "d0473e35-502b-426b-bf78-9e583c48f86f",
@@ -253,7 +253,7 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        620,
+        420,
         820
       ],
       "id": "f1g2h3i4-j5k6-l7m8-n9o0-p1q2r3s4t5u6"
@@ -268,10 +268,92 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        840,
+        620,
         820
       ],
       "id": "g1h2i3j4-k5l6-m7n8-o9p0-q1r2s3t4u5v6"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "automation_logs",
+        "columns": {
+          "fields": [
+            {
+              "column": "workflow_name",
+              "expression": "={{ $workflow.name }}"
+            },
+            {
+              "column": "log_level",
+              "expression": "INFO"
+            },
+            {
+              "column": "message",
+              "expression": "Pedido recebido e pagamento confirmado. Iniciando processamento."
+            },
+            {
+              "column": "metadata",
+              "expression": "={{ { \"nuvemshop_order_id\": $json.body.id, \"store_id\": $json.body.store_id } }}"
+            }
+          ]
+        }
+      },
+      "name": "Log Order Received",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        560
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-LOG1START",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "automation_logs",
+        "columns": {
+          "fields": [
+            {
+              "column": "workflow_name",
+              "expression": "={{ $workflow.name }}"
+            },
+            {
+              "column": "log_level",
+              "expression": "SUCCESS"
+            },
+            {
+              "column": "message",
+              "expression": "Pedido criado no AliExpress com sucesso."
+            },
+            {
+              "column": "metadata",
+              "expression": "={{ { \"nuvemshop_order_id\": $('Webhook Trigger').item.json.body.id, \"aliexpress_order_id\": $json.order_id } }}"
+            }
+          ]
+        }
+      },
+      "name": "Log AliExpress Order Success",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        560
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-LOG2SUCCESS",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
     }
   ],
   "connections": {
@@ -301,12 +383,7 @@
       "main": [
         [
           {
-            "node": "1. Split Line Items",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Aggregate Enriched Items",
+            "node": "Log Order Received",
             "type": "main",
             "index": 0
           }
@@ -372,7 +449,7 @@
       "main": [
         [
           {
-            "node": "7. Save Order Map to DB",
+            "node": "Log AliExpress Order Success",
             "type": "main",
             "index": 0
           }
@@ -395,6 +472,33 @@
         [
           {
             "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Order Received": {
+      "main": [
+        [
+          {
+            "node": "1. Split Line Items",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aggregate Enriched Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log AliExpress Order Success": {
+      "main": [
+        [
+          {
+            "node": "7. Save Order Map to DB",
             "type": "main",
             "index": 0
           }

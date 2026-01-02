@@ -28,6 +28,7 @@ A base de dados é a memória do seu sistema. Os passos a seguir irão criar tod
     4.  `supabase_alter_categories.sql`
     5.  `supabase_schema_orders_map.sql`
     6.  `supabase_schema_settings.sql`
+    7.  `supabase_schema_logs.sql`
 
 Ao final deste passo, você terá todas as tabelas criadas no seu banco de dados, prontas para serem usadas pelos workflows.
 
@@ -43,6 +44,17 @@ Uma das melhorias deste sistema é a capacidade de gerenciar regras de negócio 
     -   `profit_margin_multiplier`: O multiplicador aplicado sobre o preço de custo. O valor padrão é `2.5`.
     -   `safety_stock_buffer`: A quantidade de estoque subtraída do valor real para evitar vender produtos sem estoque. O valor padrão é `5`.
 4.  Para alterar uma regra, simplesmente clique na célula `setting_value` correspondente, edite o valor e salve. A sua automação usará o novo valor na próxima vez que for executada.
+
+---
+
+## Passo 1.6: Consultando o Diário de Bordo (Logs)
+
+O sistema agora possui um "diário de bordo" (`automation_logs`) que registra todas as ações importantes. Isso lhe dá total visibilidade sobre o que o robô está fazendo.
+
+1.  No Supabase, navegue até **Table Editor** no menu lateral.
+2.  Selecione a tabela `automation_logs`.
+3.  Você verá uma lista cronológica de todas as atividades, como "Pedido recebido" ou "Produto importado com sucesso".
+4.  Você pode usar o botão **Filter** para buscar por eventos específicos. Por exemplo, para ver tudo o que aconteceu com um pedido específico, você pode filtrar pelo ID do pedido no campo `metadata`.
 
 ---
 

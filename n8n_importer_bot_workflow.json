@@ -10,7 +10,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        620,
+        420,
         340
       ],
       "id": "c1f2b3a4-d5e6-f7g8-h9i0-j1k2l3m4n5o6",
@@ -165,7 +165,7 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        620,
+        420,
         580
       ],
       "id": "h1i2j3k4-l5m6-n7o8-p9q0-r1s2t3u4v5w6"
@@ -180,10 +180,92 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        840,
+        620,
         580
       ],
       "id": "i1j2k3l4-m5n6-o7p8-q9r0-s1t2u3v4w5x6"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "automation_logs",
+        "columns": {
+          "fields": [
+            {
+              "column": "workflow_name",
+              "expression": "={{ $workflow.name }}"
+            },
+            {
+              "column": "log_level",
+              "expression": "INFO"
+            },
+            {
+              "column": "message",
+              "expression": "Iniciando importação de produto."
+            },
+            {
+              "column": "metadata",
+              "expression": "={{ { \"aliexpress_product_id\": $json.body.product_id, \"product_title\": $json.body.product_title } }}"
+            }
+          ]
+        }
+      },
+      "name": "Log Import Start",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        620,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-LOG3START",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "automation_logs",
+        "columns": {
+          "fields": [
+            {
+              "column": "workflow_name",
+              "expression": "={{ $workflow.name }}"
+            },
+            {
+              "column": "log_level",
+              "expression": "SUCCESS"
+            },
+            {
+              "column": "message",
+              "expression": "Produto importado e mapeado com sucesso."
+            },
+            {
+              "column": "metadata",
+              "expression": "={{ { \"aliexpress_product_id\": $json.aliexpress_product_id, \"nuvemshop_product_id\": $json.nuvemshop_product_id } }}"
+            }
+          ]
+        }
+      },
+      "name": "Log Import Success",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        2380,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-LOG4SUCCESS",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
     }
   ],
   "connections": {
@@ -191,7 +273,7 @@
       "main": [
         [
           {
-            "node": "Get Automation Settings",
+            "node": "Log Import Start",
             "type": "main",
             "index": 0
           }
@@ -264,11 +346,33 @@
         ]
       ]
     },
+    "5. Save Mapping to DB": {
+      "main": [
+        [
+          {
+            "node": "Log Import Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Error Trigger": {
       "main": [
         [
           {
             "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Import Start": {
+      "main": [
+        [
+          {
+            "node": "Get Automation Settings",
             "type": "main",
             "index": 0
           }
