@@ -4,11 +4,12 @@
 
 Este guia fornece as instruções passo a passo para configurar e ativar a automação de dropshipping. Siga cada etapa cuidadosamente para garantir que o sistema funcione corretamente.
 
-A ativação é um processo de 4 etapas:
+A ativação é um processo de 5 etapas:
 1.  **Configurar a Base de Dados (Supabase)**
 2.  **Configurar as Credenciais (N8N)**
 3.  **Importar e Configurar os Workflows (N8N)**
 4.  **Ativar os Workflows**
+5.  **Executar os Testes Automatizados**
 
 ---
 
@@ -98,7 +99,7 @@ Agora, importe todos os workflows para o N8N e conecte-os com as credenciais que
     -   **Conecte os Webhooks:** A comunicação entre workflows depende de webhooks. Siga esta ordem para conectá-los:
         1.  **Ative o workflow `n8n_notifications_workflow.json`**. Copie o seu "Production URL".
         2.  Nos **outros workflows**, encontre os nós chamados "Send Error Alert" ou "Send Supplier Alert". Cole a URL que você copiou no campo `URL` desses nós.
-        3.  **Ative o workflow `n8n_importer_bot_workflow.json`**. Copie o seu "Production URL".
+        3.  **Ative o workflow `n8m_importer_bot_workflow.json`**. Copie o seu "Production URL".
         4.  Abra o workflow `n8n_scouting_bot_workflow.json`. Encontre o último nó ("Dispatch to Importer Bot") e cole a URL no campo apropriado.
         5.  Repita este processo para os workflows que funcionam em pares (Parent/Child), como os de Sincronização e Rastreamento.
 
@@ -108,6 +109,30 @@ Agora, importe todos os workflows para o N8N e conecte-os com as credenciais que
 
 Depois que todas as configurações forem feitas, o último passo é ativar tudo.
 
-1.  Na sua lista de workflows no N8N, ative o interruptor **Active** para **todos** os workflows que você importou.
+1.  Na sua lista de workflows no N8N, ative o interruptor **Active** para **todos** os workflows que você importou, **exceto** o `n8n_test_runner_workflow.json`.
 
 A partir deste momento, a sua automação está "ativa". Ela irá reagir a gatilhos (como um novo pedido na Nuvemshop) ou executar em horários agendados (como a busca diária por novos produtos).
+
+---
+
+## Passo 5: Executando os Testes Automatizados
+
+O projeto inclui um "workflow de teste" (`n8n_test_runner_workflow.json`) que funciona como uma "rede de segurança". Ele simula um pedido real e verifica se o sistema o processa corretamente do início ao fim.
+
+**É altamente recomendável executar este teste após a configuração inicial e sempre que fizer alguma alteração no futuro.**
+
+### Configuração do Teste
+
+1.  No N8N, abra o workflow principal `Nuvemshop Order Fulfillment (Multi-Supplier)`.
+2.  O primeiro nó é o "Webhook Trigger". Copie a sua "Production URL".
+3.  Agora, abra o workflow `Test Runner: Order Fulfillment`.
+4.  Abra o nó "1. Execute Main Workflow" e cole a URL que você acabou de copiar no campo `URL`.
+5.  Feche e salve o workflow de teste.
+
+### Executando o Teste
+
+1.  No workflow `Test Runner: Order Fulfillment`, clique em **Execute Workflow**.
+2.  O teste irá levar cerca de 20-30 segundos para ser concluído.
+3.  Ao final, o caminho da execução irá terminar em um de dois nós:
+    -   **✅ TEST PASSED:** Significa que o pedido falso foi processado e os logs corretos foram encontrados no banco de dados. O sistema está saudável.
+    -   **❌ TEST FAILED:** Significa que algo deu errado. Verifique os logs de execução para identificar o problema.
