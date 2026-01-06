@@ -102,7 +102,7 @@
     },
     {
       "parameters": {
-        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\nconst dbSettings = $('Get Automation Settings').all().map(item => item.json);\n\n// --- CONFIGURATION ---\n// Helper function to create a settings object from the DB array\nconst settings = dbSettings.reduce((acc, setting) => {\n  acc[setting.setting_key] = setting.setting_value;\n  return acc;\n}, {});\n\n// Get settings from the database with safe fallbacks\nconst PROFIT_MARGIN_MULTIPLIER = parseFloat(settings.profit_margin_multiplier) || 2.5;\nconst SAFETY_STOCK_BUFFER = parseInt(settings.safety_stock_buffer, 10) || 5;\nconst IMPORT_TAX_RATE = parseFloat(settings.import_tax_rate) || 0.20;\nconst ICMS_TAX_RATE = parseFloat(settings.icms_tax_rate) || 0.17;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPriceUSD = parseFloat(sku.price);\n\n  // 1. Convert cost to BRL\n  const costPriceBRL = costPriceUSD * CURRENCY_CONVERSION_RATE_USD_BRL;\n\n  // 2. Add Import Tax (Remessa Conforme)\n  const costWithImportTax = costPriceBRL * (1 + IMPORT_TAX_RATE);\n\n  // 3. Add ICMS (calculated \"por dentro\")\n  const finalBaseCost = costWithImportTax / (1 - ICMS_TAX_RATE);\n\n  // 4. Apply profit margin\n  const calculatedPrice = finalBaseCost * PROFIT_MARGIN_MULTIPLIER;\n  \n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title,\n  description: product.product_desc || 'Descrição não disponível.',\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
+        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\nconst dbSettings = $('Get Automation Settings').all().map(item => item.json);\n\n// --- CONFIGURATION ---\n// Helper function to create a settings object from the DB array\nconst settings = dbSettings.reduce((acc, setting) => {\n  acc[setting.setting_key] = setting.setting_value;\n  return acc;\n}, {});\n\n// Get settings from the database with safe fallbacks\nconst PROFIT_MARGIN_MULTIPLIER = parseFloat(settings.profit_margin_multiplier) || 2.5;\nconst SAFETY_STOCK_BUFFER = parseInt(settings.safety_stock_buffer, 10) || 5;\nconst IMPORT_TAX_RATE = parseFloat(settings.import_tax_rate) || 0.20;\nconst ICMS_TAX_RATE = parseFloat(settings.icms_tax_rate) || 0.17;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPriceUSD = parseFloat(sku.price);\n\n  // 1. Convert cost to BRL\n  const costPriceBRL = costPriceUSD * CURRENCY_CONVERSION_RATE_USD_BRL;\n\n  // 2. Add Import Tax (Remessa Conforme)\n  const costWithImportTax = costPriceBRL * (1 + IMPORT_TAX_RATE);\n\n  // 3. Add ICMS (calculated \"por dentro\")\n  const finalBaseCost = costWithImportTax / (1 - ICMS_TAX_RATE);\n\n  // 4. Apply profit margin\n  const calculatedPrice = finalBaseCost * PROFIT_MARGIN_MULTIPLIER;\n  \n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\n// The description is now handled by the AI node.\n// We prepare the rest of the payload here.\nconst nuvemshopPayload = {\n  name: product.product_title,\n  // description: product.product_desc || 'Descrição não disponível.', // This will be replaced\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
       },
       "name": "1. Transform Data & Apply Pricing",
       "type": "n8n-nodes-base.code",
@@ -115,6 +115,30 @@
     },
     {
       "parameters": {
+        "model": "gpt-4-turbo",
+        "prompt": "Você é um especialista em marketing digital e SEO para e-commerce no Brasil. Sua tarefa é criar uma descrição de produto atraente e otimizada para a persona de um consumidor brasileiro.\n\n**Produto:**\n**Nome:** {{ $('1. Transform Data & Apply Pricing').item.json.nuvemshopPayload.name }}\n\n**Instruções:**\n1.  **Título Cativante:** Comece com um título ou chamada que desperte o interesse.\n2.  **Linguagem Persuasiva:** Use gatilhos mentais como escassez, prova social e novidade. Fale dos benefícios, não apenas das características.\n3.  **Formatação Clara:** Use parágrafos curtos, bullet points (listas) e **negrito** para destacar informações importantes e facilitar a leitura.\n4.  **SEO:** Inclua palavras-chave relevantes para o produto de forma natural. Pense em como um cliente buscaria por este item.\n5.  **Tom de Voz:** Mantenha um tom amigável, profissional e que inspire confiança. A persona é jovem, conectada e busca por produtos inovadores de qualidade com bom custo-benefício.\n6.  **Chamada para Ação (CTA):** Termine com uma frase que incentive a compra, como \"Garanta já o seu!\" ou \"Clique em comprar e receba em casa!\".\n\n**Restrições:**\n-   A resposta deve ser apenas a descrição do produto, sem nenhum texto introdutório como \"Aqui está a descrição:\".\n-   Seja conciso e direto, o texto final deve ter no máximo 1500 caracteres.",
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "name": "1.5. Generate AI Description",
+      "type": "n8n-nodes-base.openAiChat",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        140
+      ],
+      "id": "g1h2i3j4-k5l6-m7n8-o9p0-q1r2s3t4u5v6",
+      "credentials": {
+        "openAIApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI Credential"
+        }
+      },
+      "notes": "Uses OpenAI to generate a compelling, SEO-optimized product description."
+    },
+    {
+      "parameters": {
         "url": "={{ $credentials.nuvemshopApi.url }}/v1/{{ $credentials.nuvemshopApi.storeId }}/products",
         "method": "POST",
         "authentication": "apiKey",
@@ -124,7 +148,7 @@
         },
         "name": "User-Agent",
         "value": "={{ $credentials.nuvemshopApi.userAgent }}",
-        "jsonBody": "={{ $json.nuvemshopPayload }}",
+        "jsonBody": "={{ { ...$('1. Transform Data & Apply Pricing').item.json.nuvemshopPayload, description: $('1.5. Generate AI Description').item.json.content } }}",
         "options": {
           "rateLimit": {
             "rate": 2,
@@ -136,7 +160,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        1500,
+        1720,
         340
       ],
       "id": "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6",
@@ -160,7 +184,7 @@
       "type": "n8n-nodes-base.itemLists",
       "typeVersion": 2,
       "position": [
-        1720,
+        1940,
         340
       ],
       "id": "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6"
@@ -173,7 +197,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1940,
+        2160,
         340
       ],
       "id": "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6"
@@ -189,7 +213,7 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        2160,
+        2380,
         340
       ],
       "id": "e1f2g3h4-i5j6-k7l8-m9n0-o1p2q3r4s5t6",
@@ -230,7 +254,7 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        2380,
+        2600,
         340
       ],
       "id": "c1f2b3a4-d5e6-f7g8-h9i0-LOG4SUCCESS",
@@ -314,6 +338,17 @@
       ]
     },
     "1. Transform Data & Apply Pricing": {
+      "main": [
+        [
+          {
+            "node": "1.5. Generate AI Description",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1.5. Generate AI Description": {
       "main": [
         [
           {

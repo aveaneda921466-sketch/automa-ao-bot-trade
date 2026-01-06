@@ -133,205 +133,88 @@
         "conditions": {
           "boolean": [
             {
-              "value1": "={{ $exists($json.products) }}"
+              "value1": "={{ $exists($json.products) && $json.products.length > 10 }}"
             }
           ]
         }
       },
-      "name": "If Products Found",
+      "name": "If >10 Products Found",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
         1500,
         340
       ],
-      "id": "e98e2949-c5c8-472e-839f-bd9d7637841c"
+      "id": "e98e2949-c5c8-472e-839f-bd9d7637841c",
+      "notes": "Ensures there's enough data for a meaningful trend analysis."
     },
     {
       "parameters": {
-        "operation": "fromArray",
-        "value": "={{ $json.products }}"
+        "javascriptCode": "const products = $json.products;\nconst category = $('1. Get Categories to Scout').item.json;\n\n// Create a concise list of product titles for the AI prompt.\nconst productTitles = products.map(p => `- ${p.product_title}`).join('\\n');\n\nconst prompt = `\nVocê é um analista de mercado especialista em e-commerce para o mercado brasileiro.\n\n**Tarefa:** Analise a lista de produtos mais vendidos para a categoria com ID ${category.category_id} e identifique a tendência de mercado emergente. A sua análise deve ser concisa e acionável.\n\n**Lista de Produtos:**\n${productTitles}\n\n**Formato da Resposta (JSON):**\nResponda estritamente com um objeto JSON contendo as seguintes chaves:\n- \"tendencia_nome\": Um nome curto e cativante para a tendência (ex: \"Decoração Minimalista Industrial\").\n- \"publico_alvo\": Uma descrição do principal público-alvo para esta tendência.\n- \"angulo_marketing\": Uma sugestão de como posicionar e vender esses produtos.\n- \"top_5_produtos\": Uma lista dos 5 principais títulos de produtos da lista original que melhor representam a tendência.\n`;\n\nreturn { prompt: prompt };"
       },
-      "name": "Split Products",
-      "type": "n8n-nodes-base.itemLists",
+      "name": "4. Prepare AI Prompt",
+      "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         1720,
         340
       ],
-      "id": "2d3e430f-48d6-4448-9333-d85c57b3f9b2"
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-SCOUTAI1"
     },
     {
       "parameters": {
-        "operation": "select",
-        "schema": "public",
-        "table": "produtos_descobertos",
-        "select": "aliexpress_product_id",
-        "filters": {
-          "filters": [
-            {
-              "field": "aliexpress_product_id",
-              "operator": "eq",
-              "value": "={{ $json.value.product_id }}"
-            }
-          ]
-        },
-        "limit": 1
+        "model": "gpt-4-turbo",
+        "prompt": "={{ $('4. Prepare AI Prompt').item.json.prompt }}",
+        "responseFormat": "json",
+        "options": {
+          "temperature": 0.5
+        }
       },
-      "name": "4. Check if Already Discovered",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 2.2,
+      "name": "5. Analyze Market Trend",
+      "type": "n8n-nodes-base.openAiChat",
+      "typeVersion": 1,
       "position": [
         1940,
         340
       ],
-      "id": "e440263f-67ed-4161-9c17-1582260ff024",
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-SCOUTAI2",
       "credentials": {
-        "supabaseApi": {
-          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
-          "name": "Supabase Credential"
+        "openAIApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI Credential"
         }
+      },
+      "retryOnFail": {
+        "retries": 2
       }
     },
     {
       "parameters": {
-        "conditions": {
-          "number": [
-            {
-              "value1": "={{ $items().length }}",
-              "operation": "equal",
-              "value2": 0
-            }
-          ]
-        }
+        "javascriptCode": "const aiResponse = JSON.parse($json.content);\n\nconst formattedMessage = `\n**🤖 Nova Tendência de Mercado Detectada!**\n\n**Nome da Tendência:**\n${aiResponse.tendencia_nome}\n\n**Público-Alvo:**\n${aiResponse.publico_alvo}\n\n**Ângulo de Marketing Sugerido:**\n${aiResponse.angulo_marketing}\n\n**Top 5 Produtos Representativos:**\n- ${aiResponse.top_5_produtos.join('\\n- ')}\n\n*Análise gerada para a categoria ID: ${$('1. Get Categories to Scout').item.json.category_id}*`;\n\nreturn { text: formattedMessage };"
       },
-      "name": "If Not Discovered",
-      "type": "n8n-nodes-base.if",
+      "name": "6. Format Notification",
+      "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         2160,
         340
       ],
-      "id": "90e386da-448f-4940-b6f4-a0349b1a50a1"
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-SCOUTAI3"
     },
     {
       "parameters": {
-        "resource": "product",
-        "operation": "get",
-        "productId": "={{ $('Split Products').item.json.value.product_id }}"
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ $json }}",
+        "options": {}
       },
-      "name": "5. Get Product Details",
-      "type": "n8n-nodes-base.aliExpress",
-      "typeVersion": 1,
+      "name": "7. Send Trend Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
       "position": [
         2380,
         340
       ],
-      "id": "2700e5df-c9c0-4828-8d28-36b13e0204aa",
-      "credentials": {
-        "aliExpressApi": {
-          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
-          "name": "AliExpress API Credential"
-        }
-      },
-      "retryOnFail": {
-        "retries": 3,
-        "interval": "{{ $attempt * 10000 }}"
-      }
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "number": [
-            {
-              "value1": "={{ $json.store_info.store_seller_rating }}",
-              "operation": "gte",
-              "value2": 4.5
-            },
-            {
-              "value1": "={{ $json.total_available_stock }}",
-              "operation": "gt",
-              "value2": 50
-            },
-            {
-              "value1": "={{ $json.logistics_info.delivery_time }}",
-              "operation": "lte",
-              "value2": 35
-            }
-          ],
-          "string": [
-            {
-              "value1": "={{ $json.logistics_info.shipping_type }}",
-              "operation": "contains",
-              "value2": "AliExpress"
-            }
-          ]
-        },
-        "options": {
-          "caseSensitive": false
-        }
-      },
-      "name": "6. Quality & Logistics Check",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        2600,
-        340
-      ],
-      "id": "a9a3b610-d867-4e6f-ac2c-747180461f9d",
-      "notes": "Checks several conditions:\n- Store rating >= 4.5\n- Stock > 50\n- Delivery time <= 35 days\n- Shipping contains 'AliExpress' (for Standard Shipping etc.)"
-    },
-    {
-      "parameters": {
-        "operation": "insert",
-        "schema": "public",
-        "table": "produtos_descobertos",
-        "columns": {
-          "fields": [
-            {
-              "column": "aliexpress_product_id",
-              "expression": "={{ $('5. Get Product Details').item.json.product_id }}"
-            },
-            {
-              "column": "product_title",
-              "expression": "={{ $('5. Get Product Details').item.json.product_title }}"
-            },
-            {
-              "column": "aliexpress_category_id",
-              "expression": "={{ $('5. Get Product Details').item.json.category_id }}"
-            }
-          ]
-        }
-      },
-      "name": "7. Mark as Discovered in DB",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 2.2,
-      "position": [
-        2820,
-        340
-      ],
-      "id": "b3e2448a-6b58-48b4-9351-41703ccb646c",
-      "credentials": {
-        "supabaseApi": {
-          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
-          "name": "Supabase Credential"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "path": "PASTE_YOUR_IMPORTER_BOT_WEBHOOK_URL_HERE",
-        "options": {}
-      },
-      "name": "8. Dispatch to Importer Bot",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [
-        3040,
-        340
-      ],
-      "id": "f5b61f89-c454-4734-92e1-4c1265886475",
-      "notes": "Sends the full product data to the child workflow responsible for creating the product in Nuvemshop."
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-SCOUTAI4"
     }
   ],
   "connections": {
@@ -372,84 +255,51 @@
       "main": [
         [
           {
-            "node": "If Products Found",
+            "node": "If >10 Products Found",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "If Products Found": {
+    "If >10 Products Found": {
       "main": [
         [
           {
-            "node": "Split Products",
+            "node": "4. Prepare AI Prompt",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Split Products": {
+    "4. Prepare AI Prompt": {
       "main": [
         [
           {
-            "node": "4. Check if Already Discovered",
+            "node": "5. Analyze Market Trend",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "4. Check if Already Discovered": {
+    "5. Analyze Market Trend": {
       "main": [
         [
           {
-            "node": "If Not Discovered",
+            "node": "6. Format Notification",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "If Not Discovered": {
+    "6. Format Notification": {
       "main": [
         [
           {
-            "node": "5. Get Product Details",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "5. Get Product Details": {
-      "main": [
-        [
-          {
-            "node": "6. Quality & Logistics Check",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "6. Quality & Logistics Check": {
-      "main": [
-        [
-          {
-            "node": "7. Mark as Discovered in DB",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "7. Mark as Discovered in DB": {
-      "main": [
-        [
-          {
-            "node": "8. Dispatch to Importer Bot",
+            "node": "7. Send Trend Report",
             "type": "main",
             "index": 0
           }

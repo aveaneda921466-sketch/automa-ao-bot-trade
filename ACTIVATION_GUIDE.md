@@ -15,7 +15,7 @@ A ativação é um processo de 5 etapas:
 
 ## Passo 1: Configuração da Base de Dados (Supabase)
 
-A base de dados é a memória do seu sistema. Os passos a seguir irão criar todas as tabelas necessárias no seu projeto Supabase.
+A base de dados é a memória do seu sistema. Os passos a seguir irão criar e configurar todas as tabelas necessárias no seu projeto Supabase.
 
 1.  Acesse o seu projeto no [Supabase](https://supabase.com/).
 2.  No menu lateral, navegue até **SQL Editor**.
@@ -30,22 +30,26 @@ A base de dados é a memória do seu sistema. Os passos a seguir irão criar tod
     5.  `supabase_schema_orders_map.sql`
     6.  `supabase_schema_settings.sql`
     7.  `supabase_schema_logs.sql`
+    8.  `supabase_alter_orders_map.sql`
+    9.  `supabase_alter_settings_risk.sql`
 
-Ao final deste passo, você terá todas as tabelas criadas no seu banco de dados, prontas para serem usadas pelos workflows.
+Ao final deste passo, você terá todas as tabelas e configurações na sua base de dados, prontas para serem usadas pelos workflows.
 
 ---
 
 ## Passo 1.5: Gerenciando as Regras de Negócio
 
-Uma das melhorias deste sistema é a capacidade de gerenciar regras de negócio (como a sua margem de lucro) diretamente na base de dados, sem precisar editar os workflows.
+Uma das melhorias deste sistema é a capacidade de gerenciar regras de negócio diretamente na base de dados, sem precisar editar os workflows.
 
 1.  No Supabase, navegue até **Table Editor** no menu lateral.
 2.  Selecione a tabela `automation_settings`.
-3.  Você verá quatro entradas principais que foram criadas pelo script SQL:
-    -   `profit_margin_multiplier`: O multiplicador aplicado sobre o preço de custo final (após impostos). O valor padrão é `2.5`.
-    -   `safety_stock_buffer`: A quantidade de estoque subtraída do valor real para evitar vender produtos sem estoque. O valor padrão é `5`.
-    -   `import_tax_rate`: A taxa do Imposto de Importação (Remessa Conforme). O valor padrão é `0.20` (20%).
-    -   `icms_tax_rate`: A alíquota do ICMS. O valor padrão é `0.17` (17%).
+3.  Você verá várias entradas que foram criadas pelos scripts SQL. As principais são:
+    -   `profit_margin_multiplier`: O multiplicador aplicado sobre o preço de custo final.
+    -   `safety_stock_buffer`: A quantidade de estoque subtraída do valor real para evitar sobrevendas.
+    -   `import_tax_rate`: A taxa do Imposto de Importação (Remessa Conforme).
+    -   `icms_tax_rate`: A alíquota do ICMS.
+    -   `post_sale_coupon_code`: O código do cupom de desconto oferecido aos clientes após a entrega.
+    -   `max_processing_days`: O número máximo de dias que um fornecedor pode levar para despachar um pedido antes de ser sinalizado como lento.
 4.  Para alterar uma regra, simplesmente clique na célula `setting_value` correspondente, edite o valor e salve. A sua automação usará o novo valor na próxima vez que for executada.
 
 ---
@@ -84,6 +88,10 @@ Para que o N8N possa comunicar com os serviços externos (Supabase, AliExpress, 
         -   **Value:** `bearer {{ SEU_ACCESS_TOKEN }}`
         -   *Nota: Você precisará obter o `accessToken`, `storeId` e `userAgent` da sua loja Nuvemshop.*
 
+    -   **OpenAI:**
+        -   **Credential Type:** `OpenAI API`
+        -   **API Key:** A sua chave de API secreta da OpenAI.
+
     -   **Telegram:**
         -   **Credential Type:** `Telegram`
         -   **Access Token:** O token de API do seu bot do Telegram.
@@ -99,11 +107,9 @@ Agora, importe todos os workflows para o N8N e conecte-os com as credenciais que
 3.  Após importar, abra cada workflow e faça o seguinte:
     -   **Associe as Credenciais:** Encontre os nós que usam uma API (ex: nós do Supabase, AliExpress, HTTP Request para a Nuvemshop). Em cada um desses nós, selecione a credencial correspondente que você criou no Passo 2.
     -   **Conecte os Webhooks:** A comunicação entre workflows depende de webhooks. Siga esta ordem para conectá-los:
-        1.  **Ative o workflow `n8n_notifications_workflow.json`**. Copie o seu "Production URL".
-        2.  Nos **outros workflows**, encontre os nós chamados "Send Error Alert" ou "Send Supplier Alert". Cole a URL que você copiou no campo `URL` desses nós.
-        3.  **Ative o workflow `n8m_importer_bot_workflow.json`**. Copie o seu "Production URL".
-        4.  Abra o workflow `n8n_scouting_bot_workflow.json`. Encontre o último nó ("Dispatch to Importer Bot") e cole a URL no campo apropriado.
-        5.  Repita este processo para os workflows que funcionam em pares (Parent/Child), como os de Sincronização e Rastreamento.
+        1.  **Ative o workflow `n8n_notifications_workflow.json`**. Copie a sua "Production URL".
+        2.  Nos **outros workflows**, encontre os nós que enviam alertas (ex: "Send Error Alert", "Send Trend Report", "Send Status Update Alert"). Cole a URL que você copiou no campo `URL` desses nós.
+        3.  **Ative o workflow `n8n_importer_bot_workflow.json`**. Copie a sua "Production URL". Esta URL pode ser usada para acionar a importação de um produto manualmente ou a partir de sistemas externos, se necessário.
 
 ---
 
@@ -111,7 +117,8 @@ Agora, importe todos os workflows para o N8N e conecte-os com as credenciais que
 
 Depois que todas as configurações forem feitas, o último passo é ativar tudo.
 
-1.  Na sua lista de workflows no N8N, ative o interruptor **Active** para **todos** os workflows que você importou, **exceto** o `n8n_test_runner_workflow.json`.
+1.  Na sua lista de workflows no N8N, ative o interruptor **Active** para **todos** os workflows que você importou, **exceto** `n8n_test_runner_workflow.json` e `n8n_dispute_manager_workflow.json`.
+    -   O `n8n_dispute_manager_workflow.json` foi desenhado para ser acionado manualmente quando você precisar de ajuda para abrir uma disputa.
 
 A partir deste momento, a sua automação está "ativa". Ela irá reagir a gatilhos (como um novo pedido na Nuvemshop) ou executar em horários agendados (como a busca diária por novos produtos).
 

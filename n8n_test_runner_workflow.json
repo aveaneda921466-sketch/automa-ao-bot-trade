@@ -14,7 +14,7 @@
     },
     {
       "parameters": {
-        "url": "PASTE_YOUR_ORDER_FULFILLMENT_WEBHOOK_URL_HERE",
+        "url": "http://localhost:5678/webhook/webhook-nuvemshop-order",
         "method": "POST",
         "jsonBody": "={{ $('Set Mock Order Data').item.json.data }}",
         "options": {}
