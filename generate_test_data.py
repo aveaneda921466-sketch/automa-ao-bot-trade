@@ -43,8 +43,8 @@ def main():
     Ponto de entrada do script.
     """
     start_date = "2023-01-01 00:00:00"
-    end_date = "2023-04-01 00:00:00" # 90 dias de dados
-    output_filename = "BTC_USDT_1m_historical_data_90d.csv"
+    end_date = "2023-01-08 00:00:00" # 7 dias de dados
+    output_filename = "BTC_USDT_1m_historical_data_7d.csv"
 
     data = generate_synthetic_data(start_date, end_date)
 

@@ -83,7 +83,14 @@ class Backtester:
             self.equity_curve.append({'timestamp': current_candle.name, 'capital': self.capital})
 
         logging.info("Simulação de backtesting concluída.")
-        return self._generate_report()
+        report_df = self._generate_report()
+
+        results = {
+            'initial_capital': self.initial_capital,
+            'final_capital': self.capital,
+            'trades_df': report_df
+        }
+        return results
 
     def _processar_analise_e_trade(self, current_candle):
         # Otimização: Atualiza os motores com a nova vela, em vez de recriá-los
