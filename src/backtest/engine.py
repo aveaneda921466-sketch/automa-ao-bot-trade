@@ -1,4 +1,4 @@
-# src/backtest/engine.py
+# src/backtest/engine_fixed.py
 
 import pandas as pd
 import logging
@@ -25,6 +25,12 @@ class Backtester:
         self.risk_manager = RiskManager(config, state_manager=None)
         self.etf_engine = ETFFlowSimulator(config)
 
+        # Otimização: Inicializa os motores de análise uma única vez
+        self.lookback_period = 300 # Deve ser grande o suficiente para os indicadores
+        initial_data = self.historical_data.iloc[:self.lookback_period]
+        self.smc_engine = SMCEngine(initial_data, config)
+        self.cvd_engine = CVDEngineBacktest(initial_data, config)
+
         self.initial_capital = config.getfloat('TRADING', 'CAPITAL_INICIAL')
         self.capital = self.initial_capital
         self.fee_pct = config.getfloat('BACKTEST', 'TAXA_PCT') / 100
@@ -32,7 +38,11 @@ class Backtester:
 
         self.trades = []
         self.equity_curve = []
-        self.open_trade = None # Irá guardar o estado do trade aberto
+        self.open_trade = None
+
+        # Otimização de Performance para ETF
+        self.last_etf_check_date = None
+        self.current_etf_bias = None
 
         # Carrega a configuração de TP múltiplo
         self.tp_targets_rr = []
@@ -47,42 +57,66 @@ class Backtester:
 
     def run(self):
         logging.info("A iniciar simulação de backtesting...")
-        if len(self.historical_data) < 100:
-            logging.error("Dados históricos insuficientes para iniciar o backtest.")
+
+        # Define um período de lookback fixo para evitar o reprocessamento de todo o histórico.
+        self.lookback_period = 300
+
+        if len(self.historical_data) < self.lookback_period:
+            logging.error("Dados históricos insuficientes para o período de lookback.")
             return None
 
-        start_time = self.historical_data.index[99]
+        start_time = self.historical_data.index[self.lookback_period - 1]
         self.equity_curve.append({'timestamp': start_time, 'capital': self.capital})
 
-        for i in range(100, len(self.historical_data)):
-            market_window = self.historical_data.iloc[:i]
-            current_candle = market_window.iloc[-1]
+        for i in range(self.lookback_period, len(self.historical_data)):
+            if i % 500 == 0:
+                progress_pct = (i / len(self.historical_data)) * 100
+                logging.info(f"Progresso do Backtest: {progress_pct:.2f}% | Velas processadas: {i}/{len(self.historical_data)}")
+
+            current_candle = self.historical_data.iloc[i]
 
             self._update_open_trade(current_candle)
 
             if not self.open_trade:
-                self._processar_analise_e_trade(market_window)
+                self._processar_analise_e_trade(current_candle)
 
             self.equity_curve.append({'timestamp': current_candle.name, 'capital': self.capital})
 
         logging.info("Simulação de backtesting concluída.")
         return self._generate_report()
 
-    def _processar_analise_e_trade(self, market_window):
-        etf_bias = self.etf_engine.get_market_bias(market_window.index[-1].date(), self.historical_data)
-        smc_summary = SMCEngine(market_window, self.config).get_analysis_summary()
-        cvd_summary = CVDEngineBacktest(market_window, self.config).get_analysis_summary()
-        current_price = market_window['close'].iloc[-1]
-        sinal = self.strategy.processar_sinal(smc_summary, cvd_summary, None, etf_bias, current_price)
+    def _processar_analise_e_trade(self, current_candle):
+        # Otimização: Atualiza os motores com a nova vela, em vez de recriá-los
+        new_candle_df = current_candle.to_frame().T
+        self.smc_engine.update(new_candle_df)
+        self.cvd_engine.update(new_candle_df)
 
-        if sinal: self._executar_trade(sinal['side'], market_window)
+        smc_summary = self.smc_engine.get_analysis_summary()
+        cvd_summary = self.cvd_engine.get_analysis_summary()
+        current_price = current_candle['close']
 
-    def _executar_trade(self, side, market_window):
+        sinal = self.strategy.processar_sinal(smc_summary, cvd_summary, None, current_price)
+
+        if sinal:
+            # Otimização: Calcula o viés do ETF apenas uma vez por dia
+            current_date = current_candle.name.date()
+            if current_date != self.last_etf_check_date:
+                self.current_etf_bias = self.etf_engine.get_market_bias(current_date, self.historical_data)
+                self.last_etf_check_date = current_date
+
+            if (sinal['side'] == 'LONG' and self.current_etf_bias == 'BEARISH') or \
+               (sinal['side'] == 'SHORT' and self.current_etf_bias == 'BULLISH'):
+                logging.debug(f"Backtest: Sinal de {sinal['side']} bloqueado pelo viés de ETF: {self.current_etf_bias}")
+                return
+
+            self._executar_trade(sinal['side'], self.smc_engine.data)
+
+    def _executar_trade(self, side, market_data):
         valor_em_risco = self.risk_manager.calcular_risco_do_trade()
-        entry_price_raw = market_window['close'].iloc[-1]
+        entry_price_raw = market_data['close'].iloc[-1]
 
         entry_price = entry_price_raw * (1 + self.slippage_pct) if side == 'LONG' else entry_price_raw * (1 - self.slippage_pct)
-        stop_loss = self.risk_manager.calcular_stop_loss_dinamico(market_window, entry_price, side)
+        stop_loss = self.risk_manager.calcular_stop_loss_dinamico(market_data, entry_price, side)
 
         pos_size = self.risk_manager.calcular_tamanho_posicao(entry_price, stop_loss, valor_em_risco)
         if pos_size <= 0: return
@@ -92,15 +126,13 @@ class Backtester:
         take_profit_levels = []
         if self.tp_targets_rr and len(self.tp_targets_rr) == len(self.tp_close_pct):
             risk_per_unit = abs(entry_price - stop_loss)
-            cumulative_size = 0
             for i, rr in enumerate(self.tp_targets_rr):
                 tp_price = entry_price + (risk_per_unit * rr) if side == 'LONG' else entry_price - (risk_per_unit * rr)
                 size_to_close = pos_size * (self.tp_close_pct[i] / 100.0)
                 take_profit_levels.append({'price': tp_price, 'size': size_to_close, 'is_hit': False})
-                cumulative_size += size_to_close
 
         self.open_trade = {
-            'entry_timestamp': market_window.index[-1], 'entry_price': entry_price, 'side': side,
+            'entry_timestamp': market_data.index[-1], 'entry_price': entry_price, 'side': side,
             'initial_size': pos_size, 'current_size': pos_size, 'stop_loss': stop_loss,
             'take_profit_levels': take_profit_levels, 'be_triggered': False
         }
@@ -109,7 +141,6 @@ class Backtester:
     def _update_open_trade(self, candle):
         if not self.open_trade: return
 
-        # 1. Verifica os TPs (fechos parciais)
         for tp in self.open_trade['take_profit_levels']:
             if tp['is_hit']: continue
 
@@ -119,7 +150,7 @@ class Backtester:
             if tp_hit:
                 pnl = (tp['price'] - self.open_trade['entry_price']) * tp['size']
                 if self.open_trade['side'] == 'SHORT': pnl = -pnl
-                pnl -= tp['size'] * tp['price'] * self.fee_pct # Taxa de saída
+                pnl -= tp['size'] * tp['price'] * self.fee_pct
                 self.capital += pnl
 
                 self.open_trade['current_size'] -= tp['size']
@@ -128,13 +159,11 @@ class Backtester:
                 self.trades.append({'type': 'TP_PARTIAL', 'price': tp['price'], 'size': tp['size'], 'pnl': pnl, 'timestamp': candle.name})
                 logging.info(f"TP PARCIAL ATINGIDO: {tp['size']:.4f} a {tp['price']:.2f}, P&L: {pnl:.2f}, Capital: {self.capital:.2f}")
 
-                # Aciona o break-even após o primeiro TP
                 if not self.open_trade['be_triggered']:
                     self.open_trade['stop_loss'] = self.open_trade['entry_price']
                     self.open_trade['be_triggered'] = True
                     logging.info(f"BREAK-EVEN ACIONADO: SL movido para {self.open_trade['entry_price']:.2f}")
 
-        # 2. Verifica o SL (fecho total)
         sl_hit = (self.open_trade['side'] == 'LONG' and candle['low'] <= self.open_trade['stop_loss']) or \
                  (self.open_trade['side'] == 'SHORT' and candle['high'] >= self.open_trade['stop_loss'])
 
@@ -157,8 +186,6 @@ class Backtester:
         trades_df.to_csv('backtest_trades.csv', index=False)
 
         equity_df = pd.DataFrame(self.equity_curve).set_index('timestamp')
-
-        # ... (cálculos de relatório - sem alterações)
 
         plt.style.use('dark_background')
         fig, ax1 = plt.subplots(figsize=(16, 8))

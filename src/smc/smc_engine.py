@@ -6,8 +6,21 @@ import logging
 
 class SMCEngine:
     def __init__(self, data, config):
-        self.data = data
+        self.data = data.copy()
+        self.config = config
         self.lookback = config.getint('SMC', 'LOOKBACK', fallback=15)
+        self.swing_points = pd.DataFrame()
+        self.structure = []
+        self.market_bias = 'undetermined'
+        self.pois = []
+
+    def update(self, new_candle_df):
+        """Adiciona uma nova vela e recalcula a análise."""
+        self.data = pd.concat([self.data, new_candle_df]).iloc[-500:] # Mantém um histórico rolante
+        self.analyze()
+
+    def analyze(self):
+        """Executa a análise SMC completa nos dados atuais."""
         self.swing_points = self.detectar_swing_points()
         self.structure = self.identificar_estrutura()
         self.market_bias = self.get_market_bias()

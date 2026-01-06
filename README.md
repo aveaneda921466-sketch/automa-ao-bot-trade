@@ -47,6 +47,14 @@ Abra `config.ini` e preencha:
 - `OKX_API_KEY`, `OKX_API_SECRET`, `OKX_API_PASSWORD`: As suas credenciais da API da OKX.
 - `TP_TARGETS_RR` e `TP_CLOSE_PCT`: Para configurar a nova funcionalidade de lucros parciais. Deixe em branco para usar um único TP gerido pelo Trailing Stop.
 
+**Parâmetros da Estratégia (Novo):**
+A secção `[STRATEGY]` no ficheiro de configuração controla a nova lógica de pontuação. Pode ajustar os pesos de cada componente para refinar o comportamento do bot:
+- `SMC_BIAS_WEIGHT`: Peso para o viés de alta/baixa do Smart Money Concepts.
+- `CVD_DIVERGENCE_WEIGHT`: Peso para a divergência do Cumulative Volume Delta.
+- `ETF_FLOW_WEIGHT`: Peso para o fluxo de capital nos ETFs.
+- `LIQUIDITY_WALL_WEIGHT`: Peso para as "paredes de liquidez" no order book.
+- `SCORE_THRESHOLD`: O limiar de pontuação que um sinal deve atingir para ser considerado válido para um trade (ex: 80).
+
 **c) Instale as dependências:**
 ```bash
 pip install -r requirements.txt
