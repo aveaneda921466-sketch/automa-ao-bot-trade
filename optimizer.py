@@ -71,7 +71,7 @@ def main():
 
     # Inicia a otimização. 'n_trials' é o número de backtests a executar.
     # O 'lambda' é usado para passar argumentos extra para a função 'objective'.
-    study.optimize(lambda trial: objective(trial, config_path, historical_data_path), n_trials=100)
+    study.optimize(lambda trial: objective(trial, config_path, historical_data_path), n_trials=200)
 
     logging.info("Otimização concluída.")
 
