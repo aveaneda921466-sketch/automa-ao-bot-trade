@@ -33,7 +33,7 @@ A lógica de negócio está encapsulada numa série de workflows modulares e int
 
 - **`n8n_importer_bot_workflow.json` (Bot Importador - Cadastro):**
     - Acionado pelo "Bot Batedor".
-    - **Preçificação Dinâmica:** Obtém a taxa de câmbio USD-BRL em tempo real e aplica uma margem de lucro configurável a partir da base de dados.
+    - **Precificação Inteligente:** Calcula o preço de venda considerando o custo do produto, a taxa de câmbio em tempo real, os impostos de importação (Remessa Conforme) e a margem de lucro, todos configuráveis a partir da base de dados.
     - **Preços Psicológicos:** Arredonda o preço final para um valor psicologicamente apelativo (ex: 127.90).
     - Mapeia e transforma os dados do produto (imagens, variantes, etc.) para o formato da API da Nuvemshop.
     - Cria o produto na loja e guarda o mapeamento de IDs na base de dados.

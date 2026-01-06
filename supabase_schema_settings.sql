@@ -19,5 +19,7 @@ COMMENT ON COLUMN automation_settings.description IS 'A human-readable descripti
 INSERT INTO automation_settings (setting_key, setting_value, description)
 VALUES
     ('profit_margin_multiplier', '2.5', 'The multiplier applied to the cost price to calculate the final sale price.'),
-    ('safety_stock_buffer', '5', 'The number of units to subtract from the real stock to avoid overselling.')
+    ('safety_stock_buffer', '5', 'The number of units to subtract from the real stock to avoid overselling.'),
+    ('import_tax_rate', '0.20', 'The import tax rate for products under $50 (Remessa Conforme), e.g., 20%.'),
+    ('icms_tax_rate', '0.17', 'The ICMS tax rate (e.g., 17%).')
 ON CONFLICT (setting_key) DO NOTHING;

@@ -41,9 +41,11 @@ Uma das melhorias deste sistema é a capacidade de gerenciar regras de negócio 
 
 1.  No Supabase, navegue até **Table Editor** no menu lateral.
 2.  Selecione a tabela `automation_settings`.
-3.  Você verá duas entradas que foram criadas pelo script SQL:
-    -   `profit_margin_multiplier`: O multiplicador aplicado sobre o preço de custo. O valor padrão é `2.5`.
+3.  Você verá quatro entradas principais que foram criadas pelo script SQL:
+    -   `profit_margin_multiplier`: O multiplicador aplicado sobre o preço de custo final (após impostos). O valor padrão é `2.5`.
     -   `safety_stock_buffer`: A quantidade de estoque subtraída do valor real para evitar vender produtos sem estoque. O valor padrão é `5`.
+    -   `import_tax_rate`: A taxa do Imposto de Importação (Remessa Conforme). O valor padrão é `0.20` (20%).
+    -   `icms_tax_rate`: A alíquota do ICMS. O valor padrão é `0.17` (17%).
 4.  Para alterar uma regra, simplesmente clique na célula `setting_value` correspondente, edite o valor e salve. A sua automação usará o novo valor na próxima vez que for executada.
 
 ---

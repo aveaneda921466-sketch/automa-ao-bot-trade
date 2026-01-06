@@ -18,6 +18,47 @@
     },
     {
       "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "automation_logs",
+        "columns": {
+          "fields": [
+            {
+              "column": "workflow_name",
+              "expression": "={{ $workflow.name }}"
+            },
+            {
+              "column": "log_level",
+              "expression": "INFO"
+            },
+            {
+              "column": "message",
+              "expression": "Iniciando importação de produto."
+            },
+            {
+              "column": "metadata",
+              "expression": "={{ { \"aliexpress_product_id\": $json.body.product_id, \"product_title\": $json.body.product_title } }}"
+            }
+          ]
+        }
+      },
+      "name": "Log Import Start",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        620,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-LOG3START",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
         "operation": "select",
         "schema": "public",
         "table": "automation_settings",
@@ -61,7 +102,7 @@
     },
     {
       "parameters": {
-        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\nconst dbSettings = $('Get Automation Settings').all().map(item => item.json);\n\n// --- CONFIGURATION ---\n// Helper function to create a settings object from the DB array\nconst settings = dbSettings.reduce((acc, setting) => {\n  acc[setting.setting_key] = setting.setting_value;\n  return acc;\n}, {});\n\n// Get settings from the database with safe fallbacks\nconst PROFIT_MARGIN_MULTIPLIER = parseFloat(settings.profit_margin_multiplier) || 2.5; \nconst SAFETY_STOCK_BUFFER = parseInt(settings.safety_stock_buffer, 10) || 5;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPrice = parseFloat(sku.price);\n  const calculatedPrice = costPrice * CURRENCY_CONVERSION_RATE_USD_BRL * PROFIT_MARGIN_MULTIPLIER;\n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title,\n  description: product.product_desc || 'Descrição não disponível.',\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
+        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\nconst dbSettings = $('Get Automation Settings').all().map(item => item.json);\n\n// --- CONFIGURATION ---\n// Helper function to create a settings object from the DB array\nconst settings = dbSettings.reduce((acc, setting) => {\n  acc[setting.setting_key] = setting.setting_value;\n  return acc;\n}, {});\n\n// Get settings from the database with safe fallbacks\nconst PROFIT_MARGIN_MULTIPLIER = parseFloat(settings.profit_margin_multiplier) || 2.5;\nconst SAFETY_STOCK_BUFFER = parseInt(settings.safety_stock_buffer, 10) || 5;\nconst IMPORT_TAX_RATE = parseFloat(settings.import_tax_rate) || 0.20;\nconst ICMS_TAX_RATE = parseFloat(settings.icms_tax_rate) || 0.17;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPriceUSD = parseFloat(sku.price);\n\n  // 1. Convert cost to BRL\n  const costPriceBRL = costPriceUSD * CURRENCY_CONVERSION_RATE_USD_BRL;\n\n  // 2. Add Import Tax (Remessa Conforme)\n  const costWithImportTax = costPriceBRL * (1 + IMPORT_TAX_RATE);\n\n  // 3. Add ICMS (calculated \"por dentro\")\n  const finalBaseCost = costWithImportTax / (1 - ICMS_TAX_RATE);\n\n  // 4. Apply profit margin\n  const calculatedPrice = finalBaseCost * PROFIT_MARGIN_MULTIPLIER;\n  \n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title,\n  description: product.product_desc || 'Descrição não disponível.',\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
       },
       "name": "1. Transform Data & Apply Pricing",
       "type": "n8n-nodes-base.code",
@@ -160,73 +201,6 @@
       }
     },
     {
-      "parameters": {},
-      "name": "Error Trigger",
-      "type": "n8n-nodes-base.errorTrigger",
-      "typeVersion": 1,
-      "position": [
-        420,
-        580
-      ],
-      "id": "h1i2j3k4-l5m6-n7o8-p9q0-r1s2t3u4v5w6"
-    },
-    {
-      "parameters": {
-        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
-        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: $json.error.message, executionUrl: $execution.url } }}",
-        "options": {}
-      },
-      "name": "Send Error Alert",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.1,
-      "position": [
-        620,
-        580
-      ],
-      "id": "i1j2k3l4-m5n6-o7p8-q9r0-s1t2u3v4w5x6"
-    },
-    {
-      "parameters": {
-        "operation": "insert",
-        "schema": "public",
-        "table": "automation_logs",
-        "columns": {
-          "fields": [
-            {
-              "column": "workflow_name",
-              "expression": "={{ $workflow.name }}"
-            },
-            {
-              "column": "log_level",
-              "expression": "INFO"
-            },
-            {
-              "column": "message",
-              "expression": "Iniciando importação de produto."
-            },
-            {
-              "column": "metadata",
-              "expression": "={{ { \"aliexpress_product_id\": $json.body.product_id, \"product_title\": $json.body.product_title } }}"
-            }
-          ]
-        }
-      },
-      "name": "Log Import Start",
-      "type": "n8n-nodes-base.supabase",
-      "typeVersion": 2.2,
-      "position": [
-        620,
-        340
-      ],
-      "id": "c1f2b3a4-d5e6-f7g8-h9i0-LOG3START",
-      "credentials": {
-        "supabaseApi": {
-          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
-          "name": "Supabase Credential"
-        }
-      }
-    },
-    {
       "parameters": {
         "operation": "insert",
         "schema": "public",
@@ -266,6 +240,32 @@
           "name": "Supabase Credential"
         }
       }
+    },
+    {
+      "parameters": {},
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        420,
+        580
+      ],
+      "id": "h1i2j3k4-l5m6-n7o8-p9q0-r1s2t3u4v5w6"
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: $json.error.message, executionUrl: $execution.url } }}",
+        "options": {}
+      },
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        620,
+        580
+      ],
+      "id": "i1j2k3l4-m5n6-o7p8-q9r0-s1t2u3v4w5x6"
     }
   ],
   "connections": {
@@ -274,6 +274,17 @@
         [
           {
             "node": "Log Import Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Import Start": {
+      "main": [
+        [
+          {
+            "node": "Get Automation Settings",
             "type": "main",
             "index": 0
           }
@@ -362,17 +373,6 @@
         [
           {
             "node": "Send Error Alert",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Log Import Start": {
-      "main": [
-        [
-          {
-            "node": "Get Automation Settings",
             "type": "main",
             "index": 0
           }
