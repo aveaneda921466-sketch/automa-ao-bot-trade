@@ -8,20 +8,29 @@ from src.orderflow.cvd_real import CVDRealTimeEngine
 from src.orderflow.orderbook_engine import OrderbookEngine
 from src.institutional.etf_flow import ETFFlowEngine
 from src.strategy.main_strategy import MainStrategy
+from src.regime.market_regime import MarketRegimeDetector
+from src.utils.data_loader import DataLoader # Importação adicionada
 
-def _run_analysis_process(config, historical_data, cvd_summary, ob_summary):
+def _run_analysis_process(config, historical_data, macro_data, cvd_summary, ob_summary):
     """
     Função executada num processo separado para não bloquear o loop de eventos.
     Nota: Esta função não pode ser um método de classe para ser "picklable".
     """
     try:
+        # **CORREÇÃO**: O detector de regime é criado e treinado aqui também
+        strategy_config = dict(config.items('STRATEGY'))
+        regime_detector = MarketRegimeDetector(strategy_config)
+        regime_detector.fit(macro_data)
+
         smc_engine = SMCEngine(historical_data, config)
         smc_summary = smc_engine.get_analysis_summary()
 
-        strategy = MainStrategy(config)
+        strategy = MainStrategy(config, regime_detector) # Passa o detector
         current_price = historical_data['close'].iloc[-1]
+        timestamp = historical_data.index[-1]
 
         sinal = strategy.processar_sinal(
+            timestamp=timestamp, # Passa o timestamp
             smc_summary=smc_summary,
             cvd_summary=cvd_summary,
             ob_summary=ob_summary,
@@ -41,7 +50,19 @@ class SymbolManager:
         self.loop = loop
         self.process_executor = process_executor
 
-        self.strategy = MainStrategy(config)
+        # **CORREÇÃO**: Carrega dados e inicializa o detector de regime
+        # NOTA: No live trading, idealmente, os dados seriam carregados de uma fonte mais robusta.
+        # Para consistência com o backtest, usamos o DataLoader aqui.
+        data_path = config.get('DATA', 'FILENAME')
+        timeframe = config.get('DATA', 'TIMEFRAME')
+        self.data_loader = DataLoader(data_path, timeframe)
+
+        strategy_config = dict(config.items('STRATEGY'))
+        self.regime_detector = MarketRegimeDetector(strategy_config)
+        self.regime_detector.fit(self.data_loader.macro_data)
+
+        self.strategy = MainStrategy(config, self.regime_detector) # Passa o detector
+
         self.historical_data = pd.DataFrame()
         self.cvd_engine = CVDRealTimeEngine(symbol, market_data_service.trade_queues.get(symbol), config)
         self.orderbook_engine = OrderbookEngine(symbol)
@@ -56,30 +77,28 @@ class SymbolManager:
         self.cvd_engine.ohlcv_data = self.historical_data
 
     def get_historical_data(self):
-        """Retorna uma cópia dos dados históricos para evitar modificações acidentais."""
         return self.historical_data.copy() if self.historical_data is not None else pd.DataFrame()
 
     async def _orderbook_consumer_loop(self):
-        # ... (lógica existente)
+        # ... (lógica existente inalterada)
         pass
 
     async def processar_analise(self):
-        """
-        Executa a análise pesada num processo separado para não bloquear o asyncio.
-        """
         if self.historical_data.empty or len(self.historical_data) < 50:
             return None
 
-        # Os dados de I/O são recolhidos no processo principal
         cvd_summary = self.cvd_engine.get_analysis_summary()
         ob_summary = self.orderbook_engine.find_liquidity_walls(self.config.getfloat('ORDERBOOK', 'wall_threshold_usd'))
 
-        # Executa a análise de SMC e da estratégia num processo separado
+        # **CORREÇÃO**: Passa os dados macro para o processo
+        macro_data = self.data_loader.macro_data
+
         sinal, smc_summary = await self.loop.run_in_executor(
             self.process_executor,
             _run_analysis_process,
             self.config,
             self.historical_data,
+            macro_data, # Passa os dados macro
             cvd_summary,
             ob_summary
         )
@@ -94,11 +113,11 @@ class SymbolManager:
         return None
 
     async def start(self):
-        # ... (lógica existente)
+        # ... (lógica existente inalterada)
         pass
 
     def stop(self):
-        # ... (lógica existente)
+        # ... (lógica existente inalterada)
         pass
 
     def get_latest_smc_analysis(self):

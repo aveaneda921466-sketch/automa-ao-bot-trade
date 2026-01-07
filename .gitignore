@@ -13,3 +13,6 @@ __pycache__/
 
 # Ficheiros de sistema
 .DS_Store
+# Arquivos de log e validação gerados
+regime_validation.csv
+backtest.log
