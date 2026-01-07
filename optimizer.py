@@ -39,15 +39,24 @@ def objective(trial, config_path, historical_data_path):
         backtester = Backtester(historical_data_path, cfg)
         results = backtester.run()
 
-        # 3. Retornar a Métrica a ser Otimizada
+        # 3. Calcular a Métrica de Risco-Retorno (Calmar Ratio)
+        initial_capital = results.get('initial_capital', 0)
         final_capital = results.get('final_capital', 0)
+        max_drawdown = results.get('max_drawdown', 0)
+        total_trades = results.get('total_trades', 0)
 
-        # Penalizar se nenhum trade for executado para encorajar a exploração
-        if results['trades_df'] is None or len(results['trades_df']) == 0:
-            # Retornar um valor negativo baixo para que o Optuna evite estes parâmetros
-            return -1.0
+        # --- Lógica de Penalização ---
+        # Penaliza fortemente se não houver trades ou se o drawdown for zero (sem risco = sem trades)
+        if total_trades < 5 or max_drawdown == 0:
+            return -1.0 * (10 - total_trades) # Penaliza mais se houver 0 trades vs 4
 
-        return final_capital
+        # Calcula o lucro líquido
+        net_profit = final_capital - initial_capital
+
+        # Se houver prejuízo, o Calmar Ratio é negativo, o que o Optuna irá evitar
+        calmar_ratio = net_profit / max_drawdown if max_drawdown > 0 else -1.0
+
+        return calmar_ratio
 
     except Exception as e:
         logging.error(f"Erro durante a execução do backtest no trial {trial.number}: {e}", exc_info=True)
@@ -77,7 +86,7 @@ def main():
 
     # Exibe os resultados
     logging.info(f"Melhor Trial: {study.best_trial.number}")
-    logging.info(f"Melhor Valor (Capital Final): {study.best_value:.2f}")
+    logging.info(f"Melhor Valor (Calmar Ratio): {study.best_value:.2f}")
     logging.info("Melhores Hiperparâmetros:")
     for key, value in study.best_params.items():
         logging.info(f"  {key}: {value}")

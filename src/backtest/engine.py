@@ -40,6 +40,10 @@ class Backtester:
         self.equity_curve = []
         self.open_trade = None
 
+        # Métricas de Risco
+        self.peak_capital = self.initial_capital
+        self.max_drawdown = 0.0
+
         # Otimização de Performance para ETF
         self.last_etf_check_date = None
         self.current_etf_bias = None
@@ -80,15 +84,32 @@ class Backtester:
             if not self.open_trade:
                 self._processar_analise_e_trade(current_candle)
 
+            # --- Cálculo de Métricas de Risco em Tempo Real ---
             self.equity_curve.append({'timestamp': current_candle.name, 'capital': self.capital})
+
+            # Atualiza o pico de capital
+            self.peak_capital = max(self.peak_capital, self.capital)
+
+            # Calcula o drawdown atual
+            drawdown = (self.peak_capital - self.capital) / self.peak_capital
+
+            # Atualiza o drawdown máximo
+            self.max_drawdown = max(self.max_drawdown, drawdown)
 
         logging.info("Simulação de backtesting concluída.")
         report_df = self._generate_report()
 
+        # Contabiliza o número total de trades (considerando cada SL como o fim de um trade)
+        total_trades = 0
+        if report_df is not None:
+            total_trades = len(report_df[report_df['type'] == 'STOP_LOSS'])
+
         results = {
             'initial_capital': self.initial_capital,
             'final_capital': self.capital,
-            'trades_df': report_df
+            'trades_df': report_df,
+            'max_drawdown': self.max_drawdown,
+            'total_trades': total_trades
         }
         return results
 
