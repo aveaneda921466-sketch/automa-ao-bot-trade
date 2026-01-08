@@ -9,7 +9,7 @@ import os
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from src.core.trading_bot import Orchestrator
-from src.utils.logging import setup_logging
+from src.utils.log_config import setup_logging
 from src.utils.config import load_config
 
 async def main():

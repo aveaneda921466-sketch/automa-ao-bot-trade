@@ -23,7 +23,7 @@ def main():
     parser.add_argument(
         '--config',
         type=str,
-        default='config.ini',
+        default='configs/config-backtest.ini',
         help='Caminho para o ficheiro de configuração.'
     )
     args = parser.parse_args()
