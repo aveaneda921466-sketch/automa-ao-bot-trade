@@ -15,25 +15,17 @@ A ativação é um processo de 5 etapas:
 
 ## Passo 1: Configuração da Base de Dados (Supabase)
 
-A base de dados é a memória do seu sistema. Os passos a seguir irão criar e configurar todas as tabelas necessárias no seu projeto Supabase.
+A base de dados é a memória do seu sistema. Os passos a seguir irão criar e configurar todas as tabelas de uma só vez.
 
 1.  Acesse o seu projeto no [Supabase](https://supabase.com/).
 2.  No menu lateral, navegue até **SQL Editor**.
 3.  Clique em **New query**.
-4.  Copie o conteúdo de cada um dos seguintes ficheiros `.sql` do projeto, **um de cada vez e na ordem exata listada abaixo**, e cole na janela do SQL Editor. Após colar o conteúdo de um ficheiro, clique em **Run**.
+4.  Abra o ficheiro `SETUP_DATABASE.sql` que se encontra na pasta principal do projeto.
+5.  Copie **todo o conteúdo** do ficheiro.
+6.  Cole o conteúdo na janela do SQL Editor no Supabase.
+7.  Clique em **Run**.
 
-    **Ordem de Execução:**
-    1.  `supabase_schema_main_map.sql`
-    2.  `supabase_schema_discovery.sql`
-    3.  `supabase_schema_categories.sql`
-    4.  `supabase_alter_categories.sql`
-    5.  `supabase_schema_orders_map.sql`
-    6.  `supabase_schema_settings.sql`
-    7.  `supabase_schema_logs.sql`
-    8.  `supabase_alter_orders_map.sql`
-    9.  `supabase_alter_settings_risk.sql`
-
-Ao final deste passo, você terá todas as tabelas e configurações na sua base de dados, prontas para serem usadas pelos workflows.
+Ao final deste passo, a sua base de dados estará completamente configurada e pronta para ser usada pelos workflows.
 
 ---
 
