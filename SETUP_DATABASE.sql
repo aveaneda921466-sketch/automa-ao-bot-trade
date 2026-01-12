@@ -56,6 +56,24 @@ COMMENT ON COLUMN produtos_descobertos.aliexpress_product_id IS 'The unique prod
 
 
 -- =================================================================================================
+-- Step 2.5: Security Hardening for produtos_descobertos
+-- Enable Row Level Security (RLS) to prevent unauthorized public access.
+-- =================================================================================================
+-- Enable RLS on the table
+ALTER TABLE public.produtos_descobertos ENABLE ROW LEVEL SECURITY;
+
+-- Create a policy that allows full access only to authenticated users.
+-- This protects the data while allowing N8N (using service keys) to operate.
+CREATE POLICY "Allow full access to authenticated users"
+ON public.produtos_descobertos
+FOR ALL
+USING (auth.role() = 'authenticated')
+WITH CHECK (auth.role() = 'authenticated');
+
+COMMENT ON POLICY "Allow full access to authenticated users" ON public.produtos_descobertos IS 'Ensures that only authenticated services or users can interact with the product discovery history.';
+
+
+-- =================================================================================================
 -- Step 3: supabase_schema_categories.sql
 -- Table to store the entire AliExpress category tree, populated by the "Category Crawler".
 -- =================================================================================================
