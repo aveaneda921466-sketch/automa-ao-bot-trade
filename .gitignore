@@ -1,0 +1,18 @@
+# Ficheiros de log
+*.log
+
+# Ficheiros de configuração locais
+config.ini
+
+# Ficheiros de dados gerados
+*.csv
+
+# Ficheiros de ambiente Python
+__pycache__/
+*.pyc
+
+# Ficheiros de sistema
+.DS_Store
+# Arquivos de log e validação gerados
+regime_validation.csv
+backtest.log

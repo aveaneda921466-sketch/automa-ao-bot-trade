@@ -1,0 +1,40 @@
+version: '3.8'
+
+services:
+  trading_bot:
+    build: .
+    container_name: trading-bot
+    # Monta o ficheiro de configuração local no container.
+    # Isto permite-lhe alterar a configuração sem ter de reconstruir a imagem.
+    # Crie um ficheiro 'config.ini' a partir do 'config.ini.template' e preencha-o.
+    volumes:
+      - ./config.ini:/app/config.ini
+      - ./paper_trades.csv:/app/paper_trades.csv
+      - ./trading_bot.log:/app/trading_bot.log
+    # Reinicia o bot automaticamente em caso de falha.
+    restart: unless-stopped
+    # Adiciona o bot à rede e define uma variável de ambiente para a conexão Redis
+    networks:
+      - trading-net
+    environment:
+      - REDIS_HOST=redis
+    # Garante que o Redis é iniciado antes do bot
+    depends_on:
+      - redis
+    ports:
+      - "5001:5001"
+
+  redis:
+    image: "redis:alpine"
+    container_name: redis
+    networks:
+      - trading-net
+    # Expõe a porta do Redis para que possa ser acedida externamente (opcional)
+    ports:
+      - "6379:6379"
+    # Garante que o Redis reinicia em caso de falha
+    restart: unless-stopped
+
+# Define a rede partilhada
+networks:
+  trading-net:

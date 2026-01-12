@@ -1,0 +1,17 @@
+ccxt
+pandas
+pandas_ta
+numpy
+requests
+matplotlib
+scipy
+websockets
+redis
+Flask
+gunicorn
+python-telegram-bot
+optuna
+
+# --- Dependências de Deep Reinforcement Learning ---
+stable-baselines3[extra]
+torch
