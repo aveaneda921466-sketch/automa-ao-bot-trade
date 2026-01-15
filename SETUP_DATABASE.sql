@@ -64,6 +64,7 @@ ALTER TABLE public.produtos_descobertos ENABLE ROW LEVEL SECURITY;
 
 -- Create a policy that allows full access only to authenticated users.
 -- This protects the data while allowing N8N (using service keys) to operate.
+DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.produtos_descobertos;
 CREATE POLICY "Allow full access to authenticated users"
 ON public.produtos_descobertos
 FOR ALL
@@ -206,3 +207,55 @@ ON CONFLICT (setting_key) DO NOTHING;
 INSERT INTO public.automation_settings (setting_key, setting_value, description)
 VALUES ('max_processing_days', '5', 'Número máximo de dias que um fornecedor pode levar para despachar um pedido antes de ser sinalizado.')
 ON CONFLICT (setting_key) DO NOTHING;
+
+
+-- =================================================================================================
+-- Step 10: Global Security Hardening (RLS)
+-- Applies Row Level Security to all tables to protect against unauthorized public access.
+-- The policy is uniform: only authenticated users (like N8N with a service key) can access data.
+-- =================================================================================================
+
+-- Table: nuvemshop_aliexpress_map
+ALTER TABLE public.nuvemshop_aliexpress_map ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.nuvemshop_aliexpress_map;
+CREATE POLICY "Allow full access to authenticated users"
+    ON public.nuvemshop_aliexpress_map
+    FOR ALL
+    USING (auth.role() = 'authenticated')
+    WITH CHECK (auth.role() = 'authenticated');
+
+-- Table: aliexpress_categories
+ALTER TABLE public.aliexpress_categories ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.aliexpress_categories;
+CREATE POLICY "Allow full access to authenticated users"
+    ON public.aliexpress_categories
+    FOR ALL
+    USING (auth.role() = 'authenticated')
+    WITH CHECK (auth.role() = 'authenticated');
+
+-- Table: nuvemshop_aliexpress_orders_map
+ALTER TABLE public.nuvemshop_aliexpress_orders_map ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.nuvemshop_aliexpress_orders_map;
+CREATE POLICY "Allow full access to authenticated users"
+    ON public.nuvemshop_aliexpress_orders_map
+    FOR ALL
+    USING (auth.role() = 'authenticated')
+    WITH CHECK (auth.role() = 'authenticated');
+
+-- Table: automation_settings
+ALTER TABLE public.automation_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.automation_settings;
+CREATE POLICY "Allow full access to authenticated users"
+    ON public.automation_settings
+    FOR ALL
+    USING (auth.role() = 'authenticated')
+    WITH CHECK (auth.role() = 'authenticated');
+
+-- Table: automation_logs
+ALTER TABLE public.automation_logs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.automation_logs;
+CREATE POLICY "Allow full access to authenticated users"
+    ON public.automation_logs
+    FOR ALL
+    USING (auth.role() = 'authenticated')
+    WITH CHECK (auth.role() = 'authenticated');
