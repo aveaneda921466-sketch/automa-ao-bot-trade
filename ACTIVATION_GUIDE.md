@@ -65,10 +65,35 @@ Para que o N8N possa comunicar com os serviços externos (Supabase, AliExpress, 
 2.  No menu lateral, vá para **Credentials**.
 3.  Clique em **Add credential** e crie uma credencial para cada um dos seguintes serviços:
 
-    -   **Supabase:**
-        -   **Credential Type:** `Supabase`
-        -   **Project URL:** O URL do seu projeto Supabase.
-        -   **API Key:** A chave `anon` `public` do seu projeto.
+    -   **Supabase (Credencial de Serviço Segura):**
+        -   **Introdução:** Para máxima segurança, o N8N irá autenticar-se no Supabase usando um "token de serviço" (JWT) especial, em vez de uma chave de API genérica. Este token garante que apenas o N8N tenha permissão para modificar os dados. Siga os passos abaixo com atenção.
+        -   **Passo 2.1: Criar um Utilizador de Serviço no Supabase**
+            1. No seu projeto Supabase, vá para **Authentication** > **Users**.
+            2. Clique em **Create user**.
+            3. Preencha com um email (ex: `service-n8n@yourdomain.com`) e uma senha forte. **Guarde esta senha em segurança.**
+            4. Clique em **Create user**.
+        -   **Passo 2.2: Gerar o Token de Serviço (JWT)**
+            1.  Navegue para **SQL Editor** > **New query**.
+            2.  Copie e cole o seguinte código SQL. **Substitua `'service-n8n@yourdomain.com'` e `'a-sua-senha-segura'` pelos dados que acabou de criar.**
+                ```sql
+                CREATE EXTENSION IF NOT EXISTS "pgjwt";
+
+                SELECT sign(
+                    json_build_object(
+                        'role', 'authenticated',
+                        'email', 'service-n8n@yourdomain.com',
+                        'app_client', 'n8n', -- A "claim" que garante as permissões de escrita
+                        'exp', extract(epoch from now() + interval '10 year')
+                    ),
+                    current_setting('app.settings.jwt_secret')
+                ) AS service_token;
+                ```
+            3.  Clique em **Run**. O resultado será um token longo (uma série de letras e números). **Copie este token.** Ele é a sua chave de serviço.
+        -   **Passo 2.3: Configurar a Credencial no N8N**
+            1.  No N8N, vá para **Credentials** > **Add credential**.
+            2.  **Credential Type:** `Supabase API`
+            3.  **Project URL:** O URL do seu projeto Supabase.
+            4.  **API Key:** Cole aqui o **token de serviço (JWT)** que acabou de gerar.
 
     -   **AliExpress API:**
         -   **Credential Type:** `AliExpress`
@@ -137,3 +162,23 @@ O projeto inclui um "workflow de teste" (`n8n_test_runner_workflow.json`) que fu
 3.  Ao final, o caminho da execução irá terminar em um de dois nós:
     -   **✅ TEST PASSED:** Significa que o pedido falso foi processado e os logs corretos foram encontrados no banco de dados. O sistema está saudável.
     -   **❌ TEST FAILED:** Significa que algo deu errado. Verifique os logs de execução para identificar o problema.
+
+---
+
+## Passo 6: Melhores Práticas para Produção
+
+Parabéns, o seu sistema está ativo! Para garantir a segurança e a estabilidade a longo prazo, recomendamos vivamente as seguintes práticas:
+
+### Backup Regular da Base de Dados
+
+Os dados são o ativo mais valioso do seu sistema. Embora o Supabase ofereça backups automáticos, ter o seu próprio backup local é uma camada extra de segurança crucial.
+
+-   **O que fazer:** Realize backups periódicos (pelo menos semanais) da sua base de dados.
+-   **Como fazer:** Utilize a ferramenta `pg_dump`, que é o padrão para bases de dados PostgreSQL como a do Supabase. Pode seguir o [guia oficial do Supabase sobre backups](https://supabase.com/docs/guides/platform/backups) para obter os comandos exatos. Guarde os seus backups num local seguro.
+
+### Gestão de Tokens de Serviço
+
+O token de serviço (JWT) que gerou para o N8N é extremamente poderoso. Trate-o como uma senha.
+
+-   **Não o exponha:** Nunca partilhe este token em código de frontend ou em locais públicos.
+-   **Rotação de Chaves (Opcional Avançado):** Para máxima segurança, pode criar um processo para gerar um novo token e atualizar a credencial no N8N periodicamente (ex: anualmente).

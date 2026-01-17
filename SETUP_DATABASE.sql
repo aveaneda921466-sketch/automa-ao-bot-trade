@@ -63,15 +63,17 @@ COMMENT ON COLUMN produtos_descobertos.aliexpress_product_id IS 'The unique prod
 ALTER TABLE public.produtos_descobertos ENABLE ROW LEVEL SECURITY;
 
 -- Create a policy that allows full access only to authenticated users.
--- This protects the data while allowing N8N (using service keys) to operate.
-DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.produtos_descobertos;
-CREATE POLICY "Allow full access to authenticated users"
-ON public.produtos_descobertos
-FOR ALL
-USING (auth.role() = 'authenticated')
-WITH CHECK (auth.role() = 'authenticated');
+-- Create two policies: one for read (SELECT) and one for write (INSERT, UPDATE, DELETE).
+-- Read access is granted to any authenticated user.
+-- Write access is restricted to the N8N service, verified via the JWT claim.
 
-COMMENT ON POLICY "Allow full access to authenticated users" ON public.produtos_descobertos IS 'Ensures that only authenticated services or users can interact with the product discovery history.';
+DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.produtos_descobertos;
+CREATE POLICY "Allow read access to authenticated users"
+    ON public.produtos_descobertos FOR SELECT USING (auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.produtos_descobertos;
+CREATE POLICY "Allow write access to n8n service"
+    ON public.produtos_descobertos FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 
 -- =================================================================================================
@@ -212,50 +214,75 @@ ON CONFLICT (setting_key) DO NOTHING;
 -- =================================================================================================
 -- Step 10: Global Security Hardening (RLS)
 -- Applies Row Level Security to all tables to protect against unauthorized public access.
--- The policy is uniform: only authenticated users (like N8N with a service key) can access data.
+-- This section implements a granular security model where write permissions are restricted
+-- to a specific service role (N8N), identified by a JWT claim.
 -- =================================================================================================
+
+-- Step 10.1: Create a helper function to verify the service role from a JWT claim.
+-- This function checks if the JWT contains the claim 'app_client' with the value 'n8n'.
+-- SECURITY DEFINER is used to ensure the function runs with the privileges of the user who defined it.
+CREATE OR REPLACE FUNCTION public.is_n8n_service()
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+STABLE AS $$
+  SELECT (auth.jwt() ->> 'app_client') = 'n8n';
+$$;
+
+-- Revoke execution rights from general roles to ensure the function is only used within RLS policies.
+REVOKE EXECUTE ON FUNCTION public.is_n8n_service() FROM public, anon, authenticated;
+
+
+-- Step 10.2: Apply Granular Policies to All Tables
+-- For each table, RLS is enabled and two policies are created:
+-- 1. Read Access: Allows any authenticated user to SELECT data.
+-- 2. Write Access: Allows INSERT, UPDATE, DELETE only for the N8N service.
+
+-- Table: produtos_descobertos (already handled above, but kept for consistency in this block)
+-- Note: The first table `produtos_descobertos` was modified earlier.
+-- We ensure the logic is consistent.
 
 -- Table: nuvemshop_aliexpress_map
 ALTER TABLE public.nuvemshop_aliexpress_map ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.nuvemshop_aliexpress_map;
-CREATE POLICY "Allow full access to authenticated users"
-    ON public.nuvemshop_aliexpress_map
-    FOR ALL
-    USING (auth.role() = 'authenticated')
-    WITH CHECK (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.nuvemshop_aliexpress_map;
+CREATE POLICY "Allow read access to authenticated users"
+    ON public.nuvemshop_aliexpress_map FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.nuvemshop_aliexpress_map;
+CREATE POLICY "Allow write access to n8n service"
+    ON public.nuvemshop_aliexpress_map FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: aliexpress_categories
 ALTER TABLE public.aliexpress_categories ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.aliexpress_categories;
-CREATE POLICY "Allow full access to authenticated users"
-    ON public.aliexpress_categories
-    FOR ALL
-    USING (auth.role() = 'authenticated')
-    WITH CHECK (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.aliexpress_categories;
+CREATE POLICY "Allow read access to authenticated users"
+    ON public.aliexpress_categories FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.aliexpress_categories;
+CREATE POLICY "Allow write access to n8n service"
+    ON public.aliexpress_categories FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: nuvemshop_aliexpress_orders_map
 ALTER TABLE public.nuvemshop_aliexpress_orders_map ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.nuvemshop_aliexpress_orders_map;
-CREATE POLICY "Allow full access to authenticated users"
-    ON public.nuvemshop_aliexpress_orders_map
-    FOR ALL
-    USING (auth.role() = 'authenticated')
-    WITH CHECK (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.nuvemshop_aliexpress_orders_map;
+CREATE POLICY "Allow read access to authenticated users"
+    ON public.nuvemshop_aliexpress_orders_map FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.nuvemshop_aliexpress_orders_map;
+CREATE POLICY "Allow write access to n8n service"
+    ON public.nuvemshop_aliexpress_orders_map FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: automation_settings
 ALTER TABLE public.automation_settings ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.automation_settings;
-CREATE POLICY "Allow full access to authenticated users"
-    ON public.automation_settings
-    FOR ALL
-    USING (auth.role() = 'authenticated')
-    WITH CHECK (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.automation_settings;
+CREATE POLICY "Allow read access to authenticated users"
+    ON public.automation_settings FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.automation_settings;
+CREATE POLICY "Allow write access to n8n service"
+    ON public.automation_settings FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: automation_logs
 ALTER TABLE public.automation_logs ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Allow full access to authenticated users" ON public.automation_logs;
-CREATE POLICY "Allow full access to authenticated users"
-    ON public.automation_logs
-    FOR ALL
-    USING (auth.role() = 'authenticated')
-    WITH CHECK (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.automation_logs;
+CREATE POLICY "Allow read access to authenticated users"
+    ON public.automation_logs FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.automation_logs;
+CREATE POLICY "Allow write access to n8n service"
+    ON public.automation_logs FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
