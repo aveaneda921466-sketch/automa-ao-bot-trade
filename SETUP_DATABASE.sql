@@ -256,7 +256,7 @@ ALTER TABLE public.aliexpress_categories ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.aliexpress_categories;
 CREATE POLICY "Allow read access to authenticated users"
     ON public.aliexpress_categories FOR SELECT USING (auth.role() = 'authenticated');
-DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.aliexpress_categories;
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.aliexpresS_categories;
 CREATE POLICY "Allow write access to n8n service"
     ON public.aliexpress_categories FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
