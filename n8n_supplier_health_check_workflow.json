@@ -91,10 +91,10 @@
     {
       "parameters": {
         "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
-        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: `Alerta de Fornecedor: A classificação da loja para o produto '${$json.product_title}' caiu para ${$json.store_info.store_seller_rating}. Recomenda-se revisão.`, executionUrl: $execution.url } }}",
+        "jsonBody": "={{ { \"text\": `📉 **Alerta de Reputação de Fornecedor**\\\\n\\\\nA classificação da loja para o produto **${$json.product_title}** caiu para **${$json.store_info.store_seller_rating}**. Recomenda-se revisão.` } }}",
         "options": {}
       },
-      "name": "Send Supplier Alert",
+      "name": "Send Rating Alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
@@ -103,6 +103,143 @@
       ],
       "id": "e1f2g3h4-i5j6-k7l8-m9n0-o1p2q3r4s5t6",
       "notes": "Envia um alerta formatado para a Central de Notificações."
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "automation_settings",
+        "select": "setting_value",
+        "filters": {
+          "filters": [
+            {
+              "field": "setting_key",
+              "operator": "eq",
+              "value": "max_processing_days"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "name": "1. Get Max Processing Days",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        560
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-RISK1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "select": "aliexpress_order_id, nuvemshop_order_id, created_at",
+        "filters": {
+          "filters": [
+            {
+              "field": "is_finished",
+              "operator": "eq",
+              "value": false
+            }
+          ]
+        }
+      },
+      "name": "2. Get Unfinished Orders",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1060,
+        560
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-RISK2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "order",
+        "operation": "get",
+        "orderId": "={{ $json.aliexpress_order_id }}"
+      },
+      "name": "3. Get Order Details",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        560
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-RISK3",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      },
+      "retryOnFail": {
+        "retries": 2
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.order_status }}",
+              "operation": "equal",
+              "value2": "WAIT_SELLER_SEND_GOODS"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "If Awaiting Shipment",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        560
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-RISK4"
+    },
+    {
+      "parameters": {
+        "javascriptCode": "const orderCreationDate = $now.fromISO($('2. Get Unfinished Orders').item.json.created_at);\nconst daysSinceCreation = $now.diff(orderCreationDate, 'days').toObject().days;\n\nconst maxDays = parseInt($('1. Get Max Processing Days').item.json.setting_value, 10);\n\nif (daysSinceCreation > maxDays) {\n  return $input.item;\n}\n\nreturn null;"
+      },
+      "name": "4. Check Processing Time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        560
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-RISK5"
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ { \"text\": `⏳ **Alerta de Atraso no Envio**\\\\n\\\\nO pedido **#${$('2. Get Unfinished Orders').item.json.nuvemshop_order_id}** (AliExpress: ${$json.order_id}) ainda não foi enviado. Já se passaram mais de ${$('1. Get Max Processing Days').item.json.setting_value} dias. Considere contatar o fornecedor ou abrir uma disputa.` } }}",
+        "options": {}
+      },
+      "name": "Send Processing Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1940,
+        560
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-RISK6"
     }
   ],
   "connections": {
@@ -111,6 +248,11 @@
         [
           {
             "node": "1. Get Unique Imported Products",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "1. Get Max Processing Days",
             "type": "main",
             "index": 0
           }
@@ -143,7 +285,62 @@
       "main": [
         [
           {
-            "node": "Send Supplier Alert",
+            "node": "Send Rating Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Get Max Processing Days": {
+      "main": [
+        [
+          {
+            "node": "2. Get Unfinished Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Get Unfinished Orders": {
+      "main": [
+        [
+          {
+            "node": "3. Get Order Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Get Order Details": {
+      "main": [
+        [
+          {
+            "node": "If Awaiting Shipment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Awaiting Shipment": {
+      "main": [
+        [
+          {
+            "node": "4. Check Processing Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Check Processing Time": {
+      "main": [
+        [
+          {
+            "node": "Send Processing Alert",
             "type": "main",
             "index": 0
           }

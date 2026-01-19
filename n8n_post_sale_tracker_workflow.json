@@ -1,0 +1,259 @@
+{
+  "name": "Phase 3: Post-Sale & Retention Tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": "cron",
+        "cronTime": "0 */6 * * *"
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        420,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE1",
+      "notes": "Runs every 6 hours."
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "select": "*",
+        "filters": {
+          "filters": [
+            {
+              "field": "is_finished",
+              "operator": "eq",
+              "value": false
+            }
+          ]
+        }
+      },
+      "name": "1. Get Unfinished Orders",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        640,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "logistics",
+        "operation": "getTrackingInfo",
+        "orderId": "={{ $json.aliexpress_order_id }}"
+      },
+      "name": "2. Get Tracking Info",
+      "type": "n8n-nodes-base.aliExpress",
+      "typeVersion": 1,
+      "position": [
+        860,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE3",
+      "credentials": {
+        "aliExpressApi": {
+          "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
+          "name": "AliExpress API Credential"
+        }
+      },
+      "retryOnFail": {
+        "retries": 2,
+        "interval": 5000
+      }
+    },
+    {
+      "parameters": {
+        "javascriptCode": "const newStatus = $json.details[$json.details.length - 1].event_description;\nconst oldStatus = $('1. Get Unfinished Orders').item.json.last_tracking_status;\n\n// Normalize statuses for comparison\nconst normalize = (str) => (str || '').toLowerCase().trim();\n\nif (normalize(newStatus) !== normalize(oldStatus)) {\n  return $input.item;\n}\n\nreturn null; // Stops the flow if status hasn't changed"
+      },
+      "name": "3. Check if Status Changed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE4"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "filters": {
+          "filters": [
+            {
+              "field": "aliexpress_order_id",
+              "operator": "eq",
+              "value": "={{ $json.aliexpress_order_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "fields": [
+            {
+              "column": "last_tracking_status",
+              "expression": "={{ $('2. Get Tracking Info').item.json.details[$('2. Get Tracking Info').item.json.details.length - 1].event_description }}"
+            }
+          ]
+        }
+      },
+      "name": "4. Update DB with New Status",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE5",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ { \"text\": `Status do Pedido #${$json.nuvemshop_order_id} atualizado: ${$json.last_tracking_status}` } }}",
+        "options": {}
+      },
+      "name": "5. Send Status Update Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1520,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.last_tracking_status }}",
+              "operation": "contains",
+              "value2": "DELIVERED"
+            }
+          ]
+        }
+      },
+      "name": "6. Check if Delivered",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE7"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "filters": {
+          "filters": [
+            {
+              "field": "aliexpress_order_id",
+              "operator": "eq",
+              "value": "={{ $json.aliexpress_order_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "fields": [
+            {
+              "column": "is_finished",
+              "expression": true
+            }
+          ]
+        }
+      },
+      "name": "7. Mark Order as Finished",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1960,
+        240
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE8",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "automation_settings",
+        "filters": {
+          "filters": [
+            {
+              "field": "setting_key",
+              "operator": "eq",
+              "value": "post_sale_coupon_code"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "name": "8. Get Coupon Code",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        2180,
+        240
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE9",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ { \"text\": `🎉 Pedido #${$('1. Get Unfinished Orders').item.json.nuvemshop_order_id} ENTREGUE!\\\\n\\\\nEnvie este cupom de agradecimento para o cliente: ${$json.setting_value}` } }}",
+        "options": {}
+      },
+      "name": "9. Send Delivery & Coupon Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        2400,
+        240
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-POSTSALE10"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": { "main": [ [ { "node": "1. Get Unfinished Orders", "type": "main", "index": 0 } ] ] },
+    "1. Get Unfinished Orders": { "main": [ [ { "node": "2. Get Tracking Info", "type": "main", "index": 0 } ] ] },
+    "2. Get Tracking Info": { "main": [ [ { "node": "3. Check if Status Changed", "type": "main", "index": 0 } ] ] },
+    "3. Check if Status Changed": { "main": [ [ { "node": "4. Update DB with New Status", "type": "main", "index": 0 } ] ] },
+    "4. Update DB with New Status": { "main": [ [ { "node": "5. Send Status Update Alert", "type": "main", "index": 0 } ] ] },
+    "5. Send Status Update Alert": { "main": [ [ { "node": "6. Check if Delivered", "type": "main", "index": 0 } ] ] },
+    "6. Check if Delivered": { "main": [ [ { "node": "7. Mark Order as Finished", "type": "main", "index": 0 } ] ] },
+    "7. Mark Order as Finished": { "main": [ [ { "node": "8. Get Coupon Code", "type": "main", "index": 0 } ] ] },
+    "8. Get Coupon Code": { "main": [ [ { "node": "9. Send Delivery & Coupon Alert", "type": "main", "index": 0 } ] ] }
+  },
+  "pinData": {}
+}

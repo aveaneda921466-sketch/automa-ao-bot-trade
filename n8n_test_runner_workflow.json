@@ -1,0 +1,226 @@
+{
+  "name": "Test Runner: Order Fulfillment",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [
+        240,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTSTART"
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5678/webhook/webhook-nuvemshop-order",
+        "method": "POST",
+        "jsonBody": "={{ $('Set Mock Order Data').item.json.data }}",
+        "options": {}
+      },
+      "name": "1. Execute Main Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        640,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTEXEC",
+      "notes": "Calls the main order fulfillment workflow using mock data."
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [],
+          "number": [],
+          "boolean": [],
+          "json": [
+            {
+              "name": "data",
+              "value": "{\n  \"event\": \"order/paid\",\n  \"store_id\": 123456,\n  \"id\": 99999999,\n  \"body\": {\n    \"id\": 99999999,\n    \"payment_status\": \"paid\",\n    \"customer\": {\n      \"name\": \"Cliente de Teste\",\n      \"identification\": \"12345678901\",\n      \"phone\": \"11987654321\"\n    },\n    \"shipping_address\": {\n      \"address\": \"Rua dos Testes\",\n      \"number\": \"123\",\n      \"floor\": \"Apto 45\",\n      \"city\": \"São Paulo\",\n      \"province\": \"SP\",\n      \"zipcode\": \"01234567\",\n      \"country_code\": \"BR\"\n    },\n    \"products\": [\n      {\n        \"variant_id\": 11223344,\n        \"quantity\": 1\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Set Mock Order Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTDATA"
+    },
+    {
+      "parameters": {
+        "time": 20,
+        "unit": "seconds"
+      },
+      "name": "2. Wait for Execution",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 2,
+      "position": [
+        840,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTWAIT",
+      "notes": "Waits for the main workflow to complete and write logs to the database."
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "automation_logs",
+        "select": "*",
+        "filters": {
+          "filters": [
+            {
+              "field": "metadata->>nuvemshop_order_id",
+              "operator": "eq",
+              "value": "99999999"
+            }
+          ]
+        },
+        "limit": 2
+      },
+      "name": "3. Verify Logs in DB",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTVERIFY",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      },
+      "notes": "Checks the logbook to see if the test order was processed."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $items().length }}",
+              "operation": "equal",
+              "value2": 2
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "4. Assert Test Result",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        340
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTASSERT",
+      "notes": "Checks if both 'INFO' and 'SUCCESS' logs were created for the test order."
+    },
+    {
+      "parameters": {},
+      "name": "✅ TEST PASSED",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        240
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTPASS"
+    },
+    {
+      "parameters": {},
+      "name": "❌ TEST FAILED",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        440
+      ],
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-TESTFAIL"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Set Mock Order Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Execute Main Workflow": {
+      "main": [
+        [
+          {
+            "node": "2. Wait for Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Mock Order Data": {
+      "main": [
+        [
+          {
+            "node": "1. Execute Main Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Wait for Execution": {
+      "main": [
+        [
+          {
+            "node": "3. Verify Logs in DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Verify Logs in DB": {
+      "main": [
+        [
+          {
+            "node": "4. Assert Test Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Assert Test Result": {
+      "main": [
+        [
+          {
+            "node": "✅ TEST PASSED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "❌ TEST FAILED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

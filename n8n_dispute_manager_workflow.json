@@ -1,0 +1,116 @@
+{
+  "name": "Phase 5: Dispute Manager (Helper)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "manual-dispute-helper",
+        "options": {}
+      },
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        420,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-DISPUTE1",
+      "notes": "Trigger this manually or from an alert, passing the Nuvemshop Order ID in the body: { \"nuvemshop_order_id\": 12345 }"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "nuvemshop_aliexpress_orders_map",
+        "select": "*",
+        "filters": {
+          "filters": [
+            {
+              "field": "nuvemshop_order_id",
+              "operator": "eq",
+              "value": "={{ $json.body.nuvemshop_order_id }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "name": "1. Get Order Info",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        640,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-DISPUTE2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "javascriptCode": "const order = $json;\n\nconst disputeMessage = `\n**Semi-Automated Dispute Helper**\n\n**Order to Review:**\n- **Nuvemshop Order ID:** ${order.nuvemshop_order_id}\n- **AliExpress Order ID:** ${order.aliexpress_order_id}\n- **Last Known Status:** ${order.last_tracking_status || 'N/A'}\n\n**Next Steps:**\n1.  **Verify:** Log in to your AliExpress account and check the latest status of order **${order.aliexpress_order_id}**.\n2.  **Open Dispute:** If necessary, open a dispute using the information above.\n\n**Suggested Reason (if delayed):**\n\"The seller has not shipped the order within the promised processing time. Please extend the processing time or I will have to cancel the order.\"\n`;\n\nreturn { text: disputeMessage };"
+      },
+      "name": "2. Format Dispute Helper Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-DISPUTE3"
+    },
+    {
+      "parameters": {
+        "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "3. Send to Admin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1080,
+        340
+      ],
+      "id": "f1g2h3i4-j5k6-l7m8-n9o0-DISPUTE4"
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "1. Get Order Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Get Order Info": {
+      "main": [
+        [
+          {
+            "node": "2. Format Dispute Helper Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Format Dispute Helper Text": {
+      "main": [
+        [
+          {
+            "node": "3. Send to Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}
