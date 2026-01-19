@@ -56,27 +56,6 @@ COMMENT ON COLUMN produtos_descobertos.aliexpress_product_id IS 'The unique prod
 
 
 -- =================================================================================================
--- Step 2.5: Security Hardening for produtos_descobertos
--- Enable Row Level Security (RLS) to prevent unauthorized public access.
--- =================================================================================================
--- Enable RLS on the table
-ALTER TABLE public.produtos_descobertos ENABLE ROW LEVEL SECURITY;
-
--- Create a policy that allows full access only to authenticated users.
--- Create two policies: one for read (SELECT) and one for write (INSERT, UPDATE, DELETE).
--- Read access is granted to any authenticated user.
--- Write access is restricted to the N8N service, verified via the JWT claim.
-
-DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.produtos_descobertos;
-CREATE POLICY "Allow read access to authenticated users"
-    ON public.produtos_descobertos FOR SELECT USING (auth.role() = 'authenticated');
-
-DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.produtos_descobertos;
-CREATE POLICY "Allow write access to n8n service"
-    ON public.produtos_descobertos FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
-
-
--- =================================================================================================
 -- Step 3: supabase_schema_categories.sql
 -- Table to store the entire AliExpress category tree, populated by the "Category Crawler".
 -- =================================================================================================
@@ -238,9 +217,14 @@ REVOKE EXECUTE ON FUNCTION public.is_n8n_service() FROM public, anon, authentica
 -- 1. Read Access: Allows any authenticated user to SELECT data.
 -- 2. Write Access: Allows INSERT, UPDATE, DELETE only for the N8N service.
 
--- Table: produtos_descobertos (already handled above, but kept for consistency in this block)
--- Note: The first table `produtos_descobertos` was modified earlier.
--- We ensure the logic is consistent.
+-- Table: produtos_descobertos
+ALTER TABLE public.produtos_descobertos ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.produtos_descobertos;
+CREATE POLICY "Allow read access to authenticated users"
+    ON public.produtos_descobertos FOR SELECT USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.produtos_descobertos;
+CREATE POLICY "Allow write access to n8n service"
+    ON public.produtos_descobertos FOR ALL USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: nuvemshop_aliexpress_map
 ALTER TABLE public.nuvemshop_aliexpress_map ENABLE ROW LEVEL SECURITY;
@@ -249,16 +233,16 @@ CREATE POLICY "Allow read access to authenticated users"
     ON public.nuvemshop_aliexpress_map FOR SELECT USING (auth.role() = 'authenticated');
 DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.nuvemshop_aliexpress_map;
 CREATE POLICY "Allow write access to n8n service"
-    ON public.nuvemshop_aliexpress_map FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
+    ON public.nuvemshop_aliexpress_map FOR ALL USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: aliexpress_categories
 ALTER TABLE public.aliexpress_categories ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow read access to authenticated users" ON public.aliexpress_categories;
 CREATE POLICY "Allow read access to authenticated users"
     ON public.aliexpress_categories FOR SELECT USING (auth.role() = 'authenticated');
-DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.aliexpresS_categories;
+DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.aliexpress_categories;
 CREATE POLICY "Allow write access to n8n service"
-    ON public.aliexpress_categories FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
+    ON public.aliexpress_categories FOR ALL USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: nuvemshop_aliexpress_orders_map
 ALTER TABLE public.nuvemshop_aliexpress_orders_map ENABLE ROW LEVEL SECURITY;
@@ -267,7 +251,7 @@ CREATE POLICY "Allow read access to authenticated users"
     ON public.nuvemshop_aliexpress_orders_map FOR SELECT USING (auth.role() = 'authenticated');
 DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.nuvemshop_aliexpress_orders_map;
 CREATE POLICY "Allow write access to n8n service"
-    ON public.nuvemshop_aliexpress_orders_map FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
+    ON public.nuvemshop_aliexpress_orders_map FOR ALL USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: automation_settings
 ALTER TABLE public.automation_settings ENABLE ROW LEVEL SECURITY;
@@ -276,7 +260,7 @@ CREATE POLICY "Allow read access to authenticated users"
     ON public.automation_settings FOR SELECT USING (auth.role() = 'authenticated');
 DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.automation_settings;
 CREATE POLICY "Allow write access to n8n service"
-    ON public.automation_settings FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
+    ON public.automation_settings FOR ALL USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
 
 -- Table: automation_logs
 ALTER TABLE public.automation_logs ENABLE ROW LEVEL SECURITY;
@@ -285,4 +269,4 @@ CREATE POLICY "Allow read access to authenticated users"
     ON public.automation_logs FOR SELECT USING (auth.role() = 'authenticated');
 DROP POLICY IF EXISTS "Allow write access to n8n service" ON public.automation_logs;
 CREATE POLICY "Allow write access to n8n service"
-    ON public.automation_logs FOR INSERT, UPDATE, DELETE USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
+    ON public.automation_logs FOR ALL USING (public.is_n8n_service()) WITH CHECK (public.is_n8n_service());
