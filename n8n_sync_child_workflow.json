@@ -68,7 +68,7 @@
     },
     {
       "parameters": {
-        "url": "={{$json.config.supabase.baseUrl}}/rest/v1/products_mapping?select=aliexpress_variant_id&nuvemshop_variant_id=eq.{{$json.id}}",
+        "url": "={{$json.config.supabase.baseUrl}}/rest/v1/nuvemshop_aliexpress_map?select=aliexpress_variant_id&nuvemshop_variant_id=eq.{{$json.id}}",
         "authentication": "predefinedCredential",
         "predefinedCredentialType": "supabaseApi",
         "options": {}

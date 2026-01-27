@@ -1,5 +1,5 @@
 {
-  "name": "Nuvemshop Order Fulfillment (Multi-Supplier)",
+  "name": "Nuvemshop Order Fulfillment (Multi-Supplier) - Robust",
   "nodes": [
     {
       "parameters": {
@@ -10,7 +10,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        620,
+        200,
         560
       ],
       "id": "18f5e714-d891-4c2f-9818-a61113575916",
@@ -25,7 +25,7 @@
       "type": "n8n-nodes-base.itemLists",
       "typeVersion": 2,
       "position": [
-        1060,
+        640,
         340
       ],
       "id": "71bd9755-e4d6-4e55-9a84-e910bdc1704e"
@@ -46,7 +46,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        840,
+        420,
         560
       ],
       "id": "528574ac-4f6c-4f7f-859a-1158145781a8"
@@ -72,7 +72,7 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        1280,
+        860,
         340
       ],
       "id": "893d5673-f9a6-4076-96a8-a3f7035ab229",
@@ -81,7 +81,56 @@
           "id": "YOUR_SUPABASE_CREDENTIAL_ID",
           "name": "Supabase Credential"
         }
+      },
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
       }
+    },
+    {
+      "parameters": {
+        "url": "PASTE_YOUR_LOGGER_WEBHOOK_URL_HERE",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "event_type",
+              "value": "order_fulfillment"
+            },
+            {
+              "name": "nuvemshop_order_id",
+              "value": "={{ $('Webhook Trigger').item.json.body.id }}"
+            },
+            {
+              "name": "aliexpress_order_id",
+              "value": "={{ $json.order_id }}"
+            },
+            {
+              "name": "status",
+              "value": "Success"
+            },
+            {
+              "name": "total",
+              "value": "={{ $('Webhook Trigger').item.json.body.total }}"
+            },
+            {
+              "name": "message",
+              "value": "Pedido criado com sucesso no AliExpress."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Log Success to Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1740,
+        560
+      ],
+      "id": "log-success-id"
     },
     {
       "parameters": {
@@ -93,7 +142,7 @@
       "type": "n8n-nodes-base.aliExpress",
       "typeVersion": 1,
       "position": [
-        1500,
+        1080,
         340
       ],
       "id": "93b48232-a9b0-449e-b9b9-d576a8d8e578",
@@ -102,6 +151,11 @@
           "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
           "name": "AliExpress API Credential"
         }
+      },
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
       },
       "notes": "Fetches product details solely to extract the supplier's store ID."
     },
@@ -135,7 +189,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        1720,
+        1300,
         340
       ],
       "id": "917b2f67-8328-406a-a114-63304561a0d8"
@@ -149,7 +203,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        1060,
+        640,
         560
       ],
       "id": "89b53139-4d6d-4767-96a1-f7035661d2d3",
@@ -163,7 +217,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1280,
+        860,
         560
       ],
       "id": "834e5659-197e-4b68-8097-f58c70a93144"
@@ -181,7 +235,7 @@
       "type": "n8n-nodes-base.aliExpress",
       "typeVersion": 1,
       "position": [
-        1720,
+        1300,
         560
       ],
       "id": "3b290b29-21b9-4a0b-aa8a-360d5b4dd6b0",
@@ -190,6 +244,11 @@
           "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
           "name": "AliExpress API Credential"
         }
+      },
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
       }
     },
     {
@@ -214,7 +273,7 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        1940,
+        1520,
         560
       ],
       "id": "d0473e35-502b-426b-bf78-9e583c48f86f",
@@ -223,6 +282,11 @@
           "id": "YOUR_SUPABASE_CREDENTIAL_ID",
           "name": "Supabase Credential"
         }
+      },
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
       }
     },
     {
@@ -233,7 +297,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1500,
+        1080,
         560
       ],
       "id": "e44446c1-2361-411a-af11-477088b9dd63",
@@ -245,7 +309,7 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        620,
+        200,
         820
       ],
       "id": "f1g2h3i4-j5k6-l7m8-n9o0-p1q2r3s4t5u6"
@@ -253,17 +317,114 @@
     {
       "parameters": {
         "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
-        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: $json.error.message, executionUrl: $execution.url } }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "workflowName",
+              "value": "={{ $workflow.name }}"
+            },
+            {
+              "name": "errorMessage",
+              "value": "={{ $json.error.message }}"
+            },
+            {
+              "name": "executionUrl",
+              "value": "={{ $execution.url }}"
+            }
+          ]
+        },
         "options": {}
       },
       "name": "Send Error Alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        840,
+        420,
         820
       ],
       "id": "g1h2i3j4-k5l6-m7n8-o9p0-q1r2s3t4u5v6"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.tiendanube.com/v1/{{ $('Webhook Trigger').item.json.body.store_id }}/orders/{{ $('Webhook Trigger').item.json.body.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authentication",
+              "value": "=bearer {{ $credentials.nuvemshopApi.accessToken }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "notes",
+              "value": "={{ $('Webhook Trigger').item.json.body.notes ? $('Webhook Trigger').item.json.body.notes + ' | ' : '' }}ERRO: Falha ao processar no AliExpress. Verifique o log."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Tag Order with Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        640,
+        820
+      ],
+      "id": "h7i8j9k0-l1m2-n3o4-p5q6-r7s8t9u0v1w2",
+      "credentials": {
+        "httpHeaderAuthApi": {
+          "id": "YOUR_NUVEMSHOP_CREDENTIAL_ID",
+          "name": "Nuvemshop API Credential"
+        }
+      },
+      "notes": "Updates the order notes in Nuvemshop to alert the merchant about the failure."
+    },
+    {
+      "parameters": {
+        "url": "PASTE_YOUR_LOGGER_WEBHOOK_URL_HERE",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "event_type",
+              "value": "order_fulfillment"
+            },
+            {
+              "name": "nuvemshop_order_id",
+              "value": "={{ $('Webhook Trigger').item.json.body.id }}"
+            },
+            {
+              "name": "status",
+              "value": "Error"
+            },
+            {
+              "name": "message",
+              "value": "={{ $json.error.message }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Log Error to Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        860,
+        820
+      ],
+      "id": "log-error-id"
     }
   ],
   "connections": {
@@ -272,6 +433,17 @@
         [
           {
             "node": "Check if Paid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Save Order Map to DB": {
+      "main": [
+        [
+          {
+            "node": "Log Success to Sheets",
             "type": "main",
             "index": 0
           }
@@ -387,6 +559,28 @@
         [
           {
             "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Tag Order with Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Order with Error": {
+      "main": [
+        [
+          {
+            "node": "Log Error to Sheets",
             "type": "main",
             "index": 0
           }

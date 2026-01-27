@@ -1,5 +1,5 @@
 {
-  "name": "Product Importer Bot (Live Exchange Rate & Smart Pricing)",
+  "name": "Product Importer Bot (Live Exchange Rate & Smart Pricing) - Robust",
   "nodes": [
     {
       "parameters": {
@@ -10,11 +10,10 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        620,
+        200,
         340
       ],
-      "id": "c1f2b3a4-d5e6-f7g8-h9i0-j1k2l3m4n5o6",
-      "notes": "Receives approved product data from the Scouting Bot. Paste this webhook URL into the Scout Bot's 'Dispatch' node."
+      "id": "c1f2b3a4-d5e6-f7g8-h9i0-j1k2l3m4n5o6"
     },
     {
       "parameters": {
@@ -25,11 +24,15 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        840,
+        420,
         340
       ],
       "id": "f1g2h3i4-j5k6-l7m8-n9o0-p1q2r3s4t5u6",
-      "notes": "Fetches the latest USD to BRL conversion rate from a free API."
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
+      }
     },
     {
       "parameters": {
@@ -39,7 +42,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1060,
+        640,
         340
       ],
       "id": "a1b2c3d4-e5f6-g7h8-i9j0-k1l2m3n4o5p6"
@@ -48,14 +51,28 @@
       "parameters": {
         "url": "={{ $credentials.nuvemshopApi.url }}/v1/{{ $credentials.nuvemshopApi.storeId }}/products",
         "method": "POST",
-        "authentication": "apiKey",
-        "headerAuth": {
-          "name": "Authentication",
-          "value": "bearer {{ $credentials.nuvemshopApi.accessToken }}"
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authentication",
+              "value": "=bearer {{ $credentials.nuvemshopApi.accessToken }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
         },
-        "name": "User-Agent",
-        "value": "={{ $credentials.nuvemshopApi.userAgent }}",
-        "jsonBody": "={{ $json.nuvemshopPayload }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "Payload",
+              "value": "={{ $json.nuvemshopPayload }}"
+            }
+          ]
+        },
         "options": {
           "rateLimit": {
             "rate": 2,
@@ -67,15 +84,20 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        1280,
+        860,
         340
       ],
       "id": "b1c2d3e4-f5g6-h7i8-j9k0-l1m2n3o4p5q6",
       "credentials": {
-        "nuvemshopApi": {
+        "httpHeaderAuthApi": {
           "id": "YOUR_NUVEMSHOP_CREDENTIAL_ID",
           "name": "Nuvemshop API Credential"
         }
+      },
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
       }
     },
     {
@@ -87,7 +109,7 @@
       "type": "n8n-nodes-base.itemLists",
       "typeVersion": 2,
       "position": [
-        1500,
+        1080,
         340
       ],
       "id": "c1d2e3f4-g5h6-i7j8-k9l0-m1n2o3p4q5r6"
@@ -100,7 +122,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1720,
+        1300,
         340
       ],
       "id": "d1e2f3g4-h5i6-j7k8-l9m0-n1o2p3q4r5s6"
@@ -116,7 +138,7 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        1940,
+        1520,
         340
       ],
       "id": "e1f2g3h4-i5j6-k7l8-m9n0-o1p2q3r4s5t6",
@@ -125,6 +147,11 @@
           "id": "YOUR_SUPABASE_CREDENTIAL_ID",
           "name": "Supabase Credential"
         }
+      },
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
       }
     },
     {
@@ -133,7 +160,7 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        620,
+        200,
         580
       ],
       "id": "h1i2j3k4-l5m6-n7o8-p9q0-r1s2t3u4v5w6"
@@ -141,14 +168,31 @@
     {
       "parameters": {
         "url": "YOUR_NOTIFICATION_WEBHOOK_URL",
-        "jsonBody": "={{ { workflowName: $workflow.name, errorMessage: $json.error.message, executionUrl: $execution.url } }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "workflowName",
+              "value": "={{ $workflow.name }}"
+            },
+            {
+              "name": "errorMessage",
+              "value": "={{ $json.error.message }}"
+            },
+            {
+              "name": "executionUrl",
+              "value": "={{ $execution.url }}"
+            }
+          ]
+        },
         "options": {}
       },
       "name": "Send Error Alert",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
       "position": [
-        840,
+        420,
         580
       ],
       "id": "i1j2k3l4-m5n6-o7p8-q9r0-s1t2u3v4w5x6"
