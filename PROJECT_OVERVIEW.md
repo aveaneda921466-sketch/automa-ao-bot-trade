@@ -45,6 +45,7 @@ A lógica de negócio está encapsulada numa série de workflows modulares e int
 - **Workflows de Suporte:**
     - `n8n_category_crawler_workflow.json`: Mapeia e armazena toda a árvore de categorias do AliExpress.
     - `n8n_notifications_workflow.json`: Centraliza todos os alertas e envia-os para o Telegram.
+    - `n8n_sheets_logger_workflow.json` (Universal Logger): Centraliza todos os logs do sistema em abas separadas no Google Sheets (Descobertas e Pedidos).
     - `n8n_supplier_health_check_workflow.json`: Monitoriza semanalmente a classificação dos fornecedores.
 
 ### B. Base de Dados Supabase (A Memória)
@@ -92,14 +93,23 @@ A segurança é um pilar desta arquitetura. **Nenhuma chave de API está "hardco
 
 ### Passo 3: Importação e Configuração dos Workflows
 1.  Importe todos os ficheiros `.json` para o seu ambiente N8N.
-2.  **Associe as Credenciais:** Em cada workflow, localize os nós que acedem a APIs (Supabase, AliExpress, Nuvemshop, Telegram) e associe a credencial correspondente criada no Passo 2.
-3.  **Conecte os Webhooks:** A comunicação entre workflows é feita via webhooks. É necessário conectar os seguintes fluxos:
-    - **Ative o workflow `n8n_notifications_workflow.json`** e copie a sua URL de webhook de produção. Cole esta URL em todos os nós chamados "Send Error Alert" e "Send Supplier Alert" nos outros workflows.
-    - **Ative o workflow `n8n_importer_bot_workflow.json`** e copie a sua URL de webhook de produção. Cole esta URL no nó final ("8. Dispatch to Importer Bot") do workflow `n8n_scouting_bot_workflow.json`.
-    - Repita este processo para os workflows **Parent/Child** de Sincronização e Rastreamento.
+2.  **Associe as Credenciais:** Em cada workflow, localize os nós que acedem a APIs e associe a credencial correspondente.
+3.  **Conecte os Webhooks (MAPEAMENTO CRUCIAL):**
+    - **Notifications:** Ative o `n8n_notifications_workflow.json` e cole a URL do webhook nos nós "Send Error Alert" de todos os outros workflows.
+    - **Universal Logger:** Ative o `n8n_sheets_logger_workflow.json` e cole a URL do webhook nos nós "Log to Google Sheets", "Log Success" e "Log Error" dos outros workflows.
+    - **Scouting -> Importer:** Cole a URL do webhook do `n8n_importer_bot_workflow.json` no nó "8. Dispatch to Importer Bot" do `n8n_scouting_bot_workflow.json`.
+    - **Order Processing:** Configure o Webhook Trigger do `n8n_workflow.json` no painel da Nuvemshop (URL de Pedido Criado).
 
-### Passo 4: Ativação
-Após a configuração, ative todos os workflows. A automação começará a funcionar de acordo com os gatilhos agendados e os webhooks.
+### Passo 4: Ativação e Robusteza
+Após a configuração, ative todos os workflows. O sistema conta com:
+- **Retentativas Automáticas:** Em caso de falha de conexão com as APIs, o n8n tentará novamente 3 vezes com intervalo de 5 minutos.
+- **Alertas em Tempo Real:** Qualquer erro persistente será enviado para o seu Telegram.
+- **Marcação de Erro:** Se um pedido falhar no AliExpress, o pedido na Nuvemshop receberá uma nota de erro automaticamente.
+
+*Dica: Veja o arquivo `N8N_DESKTOP_GUIDE.md` se estiver usando o n8n no seu computador.*
+
+### Solução de Problemas Comuns
+- **Erro 42703 (Coluna não existe):** Se você já tinha as tabelas criadas no Supabase antes desta atualização, execute o arquivo `supabase_fix_missing_columns.sql` no Editor SQL do Supabase para adicionar as novas colunas necessárias (`price_multiplier`, `status`, etc.).
 
 ---
 
@@ -115,5 +125,8 @@ Após a configuração, ative todos os workflows. A automação começará a fun
 - **`n8n_tracking_parent_workflow.json`**: Inicia a verificação de códigos de rastreamento.
 - **`n8n_tracking_child_workflow.json`**: Executa a verificação e atualização de rastreamento.
 - **`n8n_notifications_workflow.json`**: Central de alertas para o Telegram.
+- **`n8n_sheets_logger_workflow.json`**: Logger universal para Google Sheets.
 - **`n8n_supplier_health_check_workflow.json`**: Monitoriza a classificação dos fornecedores.
+- **`supabase_fix_missing_columns.sql`**: Script para corrigir tabelas antigas no Supabase.
+- **`N8N_DESKTOP_GUIDE.md`**: Guia para uso local do n8n.
 - **`supabase_*.sql`**: Scripts para a criação e alteração do esquema da base de dados.

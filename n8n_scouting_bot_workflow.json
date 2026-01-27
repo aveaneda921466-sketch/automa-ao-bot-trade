@@ -1,5 +1,5 @@
 {
-  "name": "Product Scouting Bot (Main)",
+  "name": "Product Scouting Bot (Main) - Robust",
   "nodes": [
     {
       "parameters": {
@@ -13,8 +13,8 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.1,
       "position": [
-        620,
-        340
+        200,
+        440
       ],
       "id": "7f87a8b3-3a1f-4318-8f81-54c37af72e9a"
     },
@@ -48,8 +48,8 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        840,
-        340
+        420,
+        440
       ],
       "id": "97e64177-de74-4b53-90d1-0f81d1847e09",
       "credentials": {
@@ -57,8 +57,7 @@
           "id": "YOUR_SUPABASE_CREDENTIAL_ID",
           "name": "Supabase Credential"
         }
-      },
-      "notes": "Selects a batch of leaf categories, prioritizing the ones that were scouted the longest time ago (or never)."
+      }
     },
     {
       "parameters": {
@@ -87,8 +86,8 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        1060,
-        340
+        640,
+        440
       ],
       "id": "f5e9215c-3c35-430b-93ca-a01054238e55",
       "credentials": {
@@ -96,8 +95,7 @@
           "id": "YOUR_SUPABASE_CREDENTIAL_ID",
           "name": "Supabase Credential"
         }
-      },
-      "notes": "Immediately updates the timestamp to prevent re-processing in case of a workflow failure."
+      }
     },
     {
       "parameters": {
@@ -112,8 +110,8 @@
       "type": "n8n-nodes-base.aliExpress",
       "typeVersion": 1,
       "position": [
-        1280,
-        340
+        860,
+        440
       ],
       "id": "e6a2588e-73c8-4cd7-9154-8e12089f0dae",
       "credentials": {
@@ -122,7 +120,11 @@
           "name": "AliExpress API Credential"
         }
       },
-      "notes": "Finds the top 50 best-selling products in the given category that ship to Brazil."
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
+      }
     },
     {
       "parameters": {
@@ -138,8 +140,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        1500,
-        340
+        1080,
+        440
       ],
       "id": "e98e2949-c5c8-472e-839f-bd9d7637841c"
     },
@@ -152,8 +154,8 @@
       "type": "n8n-nodes-base.itemLists",
       "typeVersion": 2,
       "position": [
-        1720,
-        340
+        1300,
+        440
       ],
       "id": "2d3e430f-48d6-4448-9333-d85c57b3f9b2"
     },
@@ -178,8 +180,8 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        1940,
-        340
+        1520,
+        440
       ],
       "id": "e440263f-67ed-4161-9c17-1582260ff024",
       "credentials": {
@@ -205,8 +207,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        2160,
-        340
+        1740,
+        440
       ],
       "id": "90e386da-448f-4940-b6f4-a0349b1a50a1"
     },
@@ -220,8 +222,8 @@
       "type": "n8n-nodes-base.aliExpress",
       "typeVersion": 1,
       "position": [
-        2380,
-        340
+        1960,
+        440
       ],
       "id": "2700e5df-c9c0-4828-8d28-36b13e0204aa",
       "credentials": {
@@ -229,6 +231,11 @@
           "id": "YOUR_ALIEXPRESS_CREDENTIAL_ID",
           "name": "AliExpress API Credential"
         }
+      },
+      "executeProjectSettings": {
+        "onError": "retry",
+        "maxRetries": 3,
+        "retryDelay": 300000
       }
     },
     {
@@ -267,11 +274,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        2600,
-        340
+        2180,
+        440
       ],
-      "id": "a9a3b610-d867-4e6f-ac2c-747180461f9d",
-      "notes": "Checks several conditions:\n- Store rating >= 4.5\n- Stock > 50\n- Delivery time <= 35 days\n- Shipping contains 'AliExpress' (for Standard Shipping etc.)"
+      "id": "a9a3b610-d867-4e6f-ac2c-747180461f9d"
     },
     {
       "parameters": {
@@ -299,8 +305,8 @@
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 2.2,
       "position": [
-        2820,
-        340
+        2400,
+        440
       ],
       "id": "b3e2448a-6b58-48b4-9351-41703ccb646c",
       "credentials": {
@@ -312,6 +318,50 @@
     },
     {
       "parameters": {
+        "url": "PASTE_YOUR_LOGGER_WEBHOOK_URL_HERE",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "event_type",
+              "value": "product_discovery"
+            },
+            {
+              "name": "product_id",
+              "value": "={{ $json.aliexpress_product_id }}"
+            },
+            {
+              "name": "product_title",
+              "value": "={{ $json.product_title }}"
+            },
+            {
+              "name": "category_id",
+              "value": "={{ $json.aliexpress_category_id }}"
+            },
+            {
+              "name": "evaluation_price",
+              "value": "={{ $('5. Get Product Details').item.json.evaluation_price }}"
+            },
+            {
+              "name": "store_info",
+              "value": "={{ $('5. Get Product Details').item.json.store_info }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        2620,
+        340
+      ],
+      "id": "logger-node-id"
+    },
+    {
+      "parameters": {
         "path": "PASTE_YOUR_IMPORTER_BOT_WEBHOOK_URL_HERE",
         "options": {}
       },
@@ -319,11 +369,10 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        3040,
-        340
+        2840,
+        440
       ],
-      "id": "f5b61f89-c454-4734-92e1-4c1265886475",
-      "notes": "Sends the full product data to the child workflow responsible for creating the product in Nuvemshop."
+      "id": "f5b61f89-c454-4734-92e1-4c1265886475"
     }
   ],
   "connections": {
@@ -438,6 +487,17 @@
       ]
     },
     "7. Mark as Discovered in DB": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets": {
       "main": [
         [
           {
