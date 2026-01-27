@@ -108,6 +108,9 @@ Após a configuração, ative todos os workflows. O sistema conta com:
 
 *Dica: Veja o arquivo `N8N_DESKTOP_GUIDE.md` se estiver usando o n8n no seu computador.*
 
+### Solução de Problemas Comuns
+- **Erro 42703 (Coluna não existe):** Se você já tinha as tabelas criadas no Supabase antes desta atualização, execute o arquivo `supabase_fix_missing_columns.sql` no Editor SQL do Supabase para adicionar as novas colunas necessárias (`price_multiplier`, `status`, etc.).
+
 ---
 
 ## 4. Manifesto de Ficheiros
@@ -124,5 +127,6 @@ Após a configuração, ative todos os workflows. O sistema conta com:
 - **`n8n_notifications_workflow.json`**: Central de alertas para o Telegram.
 - **`n8n_sheets_logger_workflow.json`**: Logger universal para Google Sheets.
 - **`n8n_supplier_health_check_workflow.json`**: Monitoriza a classificação dos fornecedores.
+- **`supabase_fix_missing_columns.sql`**: Script para corrigir tabelas antigas no Supabase.
 - **`N8N_DESKTOP_GUIDE.md`**: Guia para uso local do n8n.
 - **`supabase_*.sql`**: Scripts para a criação e alteração do esquema da base de dados.
