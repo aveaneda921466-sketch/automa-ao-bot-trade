@@ -36,7 +36,29 @@
     },
     {
       "parameters": {
-        "javascriptCode": "const product = $('Webhook Trigger').item.json.body;\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\n\n// --- CONFIGURATION ---\nconst PROFIT_MARGIN_MULTIPLIER = 2.5; \nconst SAFETY_STOCK_BUFFER = 5;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5; // Fallback to 5.5\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const flooredPrice = Math.floor(price);\n  // Subtract a small amount to avoid, e.g., 29.9999 becoming 30.90\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url;\n\n// Additional Images\nconst otherImages = product.product_small_image_urls?.map(url => ({ src: url })) || [];\n\n// Variants\nconst variants = product.sku_infos.map(sku => {\n  const costPrice = parseFloat(sku.price);\n  const calculatedPrice = costPrice * CURRENCY_CONVERSION_RATE_USD_BRL * PROFIT_MARGIN_MULTIPLIER;\n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10);\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = sku.property_infos.map(prop => {\n    return {\n      name: prop.property_name,\n      value: prop.property_value\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title,\n  description: product.product_desc || 'Descrição não disponível.',\n  images: [{ src: mainImageSrc }, ...otherImages],\n  variants: variants\n};\n\nreturn { \n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
+        "operation": "select",
+        "schema": "public",
+        "table": "automation_settings",
+        "select": "key, value"
+      },
+      "name": "0. Fetch Automation Settings",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 2.2,
+      "position": [
+        530,
+        200
+      ],
+      "id": "fetch-settings-id",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YOUR_SUPABASE_CREDENTIAL_ID",
+          "name": "Supabase Credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "javascriptCode": "const product = $('Webhook Trigger').item.json.body || {};\nconst exchangeRates = $('Get Live Exchange Rate (USD to BRL)').item.json;\nconst settingsItems = $('0. Fetch Automation Settings').all();\nconst settings = {};\nsettingsItems.forEach(item => {\n  settings[item.json.key] = item.json.value;\n});\n\n// --- CONFIGURATION ---\nconst PROFIT_MARGIN_MULTIPLIER = parseFloat(settings.profit_margin) || 2.2;\nconst SAFETY_STOCK_BUFFER = parseInt(settings.safety_stock_buffer) || 5;\nconst APPLY_REMESSA_CONFORME = settings.remessa_conforme_enabled === 'true' || settings.remessa_conforme_enabled === true;\nconst ICMS_RATE = parseFloat(settings.icms_rate) || 0.17;\nconst IMPORT_TAX_UNDER_50 = parseFloat(settings.import_tax_under_50) || 0.20;\nconst IMPORT_TAX_OVER_50 = parseFloat(settings.import_tax_over_50) || 0.60;\n// ---------------------\n\n// Get the live exchange rate, or use a safe fallback if the API fails\nconst CURRENCY_CONVERSION_RATE_USD_BRL = exchangeRates.rates?.BRL || 5.5;\n\n// --- Smart Pricing Function ---\nfunction psychologicalPrice(price) {\n  const adjustedPrice = price - 0.01;\n  return Math.floor(adjustedPrice) + 0.90;\n}\n\n// --- Remessa Conforme Calculation ---\nfunction applyTaxes(valueUsd, exchangeRate) {\n  if (!APPLY_REMESSA_CONFORME) return valueUsd * exchangeRate;\n  \n  // Rules for Remessa Conforme (as of late 2024)\n  let importTaxRate = valueUsd <= 50 ? IMPORT_TAX_UNDER_50 : IMPORT_TAX_OVER_50;\n  const icmsRate = ICMS_RATE;\n  \n  const valueWithImportTax = valueUsd * (1 + importTaxRate);\n  // ICMS is calculated \"por dentro\" (value / (1 - rate))\n  const finalValueUsd = valueWithImportTax / (1 - icmsRate);\n  \n  return finalValueUsd * exchangeRate;\n}\n\n// Main Image\nconst mainImageSrc = product.product_main_image_url || '';\n\n// Additional Images\nconst otherImages = (product.product_small_image_urls || []).map(url => ({ src: url }));\n\n// Variants\nconst variants = (product.sku_infos || []).map(sku => {\n  const costPriceUsd = parseFloat(sku.price) || 0;\n  const costWithTaxesBrl = applyTaxes(costPriceUsd, CURRENCY_CONVERSION_RATE_USD_BRL);\n  \n  const calculatedPrice = costWithTaxesBrl * PROFIT_MARGIN_MULTIPLIER;\n  const finalPrice = psychologicalPrice(calculatedPrice).toFixed(2);\n\n  const stock = parseInt(sku.total_available_stock, 10) || 0;\n  const finalStock = Math.max(0, stock - SAFETY_STOCK_BUFFER);\n\n  const attributes = (sku.property_infos || []).map(prop => {\n    return {\n      name: prop.property_name || 'Opção',\n      value: prop.property_value || 'Padrão'\n    };\n  });\n\n  const simpleSku = `ALI-${product.product_id}-${sku.sku_id}`;\n\n  return {\n    price: finalPrice,\n    stock: finalStock,\n    sku: simpleSku,\n    attributes: attributes,\n    aliexpress_variant_id: sku.sku_id\n  };\n});\n\nconst nuvemshopPayload = {\n  name: product.product_title || 'Produto sem título',\n  description: product.product_desc || 'Descrição não disponível.',\n  images: mainImageSrc ? [{ src: mainImageSrc }, ...otherImages] : otherImages,\n  variants: variants\n};\n\nreturn {\n  nuvemshopPayload: nuvemshopPayload,\n  aliexpress_product_id: product.product_id\n};\n"
       },
       "name": "1. Transform Data & Apply Pricing",
       "type": "n8n-nodes-base.code",
@@ -65,14 +87,8 @@
           ]
         },
         "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "Payload",
-              "value": "={{ $json.nuvemshopPayload }}"
-            }
-          ]
-        },
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.nuvemshopPayload }}",
         "options": {
           "rateLimit": {
             "rate": 2,
@@ -211,6 +227,17 @@
       ]
     },
     "Get Live Exchange Rate (USD to BRL)": {
+      "main": [
+        [
+          {
+            "node": "0. Fetch Automation Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "0. Fetch Automation Settings": {
       "main": [
         [
           {

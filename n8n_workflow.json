@@ -196,12 +196,12 @@
     },
     {
       "parameters": {
-        "mode": "aggregate",
-        "options": {}
+        "operation": "aggregate",
+        "aggregateBy": "all"
       },
       "name": "Aggregate Enriched Items",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 3,
       "position": [
         640,
         560
